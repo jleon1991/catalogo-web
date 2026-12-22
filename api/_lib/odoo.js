@@ -41,13 +41,14 @@ export function isTransient(err) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function withRetry(fn, { attempts = 3, baseMs = 350 } = {}) {
+// Odoo SaaS rechaza llamadas XML-RPC simultáneas de un mismo usuario: se reintenta con espera creciente.
+async function withRetry(fn, { attempts = 5, baseMs = 400 } = {}) {
   let last;
   for (let i = 0; i < attempts; i++) {
     try { return await fn(); } catch (e) {
       last = e;
       if (!isTransient(e) || i === attempts - 1) throw e;
-      await sleep(baseMs * (i + 1) + Math.floor(Math.random() * 250));
+      await sleep(baseMs * (i + 1) + Math.floor(Math.random() * 400));
     }
   }
   throw last;

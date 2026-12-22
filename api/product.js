@@ -6,7 +6,10 @@ import { htmlToBlocks } from "./_lib/html.js";
 import { intParam, sendError } from "./_lib/safe.js";
 
 export default async function handler(req, res) {
-  const id = intParam(req.query.id, { def: null, min: 1, max: 2147483646 });
+  // Id estricto: solo dígitos (sin signos, decimales ni notación científica).
+  const raw = String(Array.isArray(req.query.id) ? req.query.id[0] : req.query.id ?? "");
+  const id = /^\d{1,10}$/.test(raw) ? intParam(raw, { def: null, min: 1, max: 2147483646 }) : null;
+  if (id !== null && String(id) !== String(Number(raw))) { res.setHeader("Cache-Control", "no-store"); return res.status(400).json({ error: "Invalid id" }); }
   if (!id) { res.setHeader("Cache-Control", "no-store"); return res.status(400).json({ error: "Invalid id" }); }
   try {
     const { websiteIds, templates, variants } = await readCatalogSource({ templateIds: [id] });

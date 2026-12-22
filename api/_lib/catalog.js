@@ -134,12 +134,23 @@ export function buildCatalogPayload({ templates, variants, categories, odooOrigi
 }
 
 /** Lee de Odoo (solo lectura) lo necesario para el catálogo y la validación de stock. */
-export async function readCatalogSource({ templateIds = null } = {}) {
-  const cfg = odooConfig();
+// Configuración (almacén y sitios web) en memoria por instancia: cambia muy rara vez.
+// El stock y los precios NUNCA se guardan en memoria: se leen en cada llamada.
+const CONFIG_TTL_MS = 5 * 60_000;
+let configCache = null;
+async function readStoreConfig() {
+  if (configCache && Date.now() - configCache.at < CONFIG_TTL_MS) return configCache;
   const warehouses = await readKw("stock.warehouse", "search_read", [[]], { fields: ["name", "lot_stock_id", "active"] });
   const wh = resolveWarehouse(warehouses, process.env.ODOO_WAREHOUSE_ID);
   const websites = await readKw("website", "search_read", [[]], { fields: ["id"] }).catch(() => []);
-  const websiteIds = websites.map((w) => w.id);
+  configCache = { at: Date.now(), wh, websiteIds: websites.map((w) => w.id) };
+  return configCache;
+}
+export function _resetConfigCacheForTests() { configCache = null; }
+
+export async function readCatalogSource({ templateIds = null } = {}) {
+  const cfg = odooConfig();
+  const { wh, websiteIds } = await readStoreConfig();
   // Catálogo: solo publicados y vendibles. Validación del carrito: los ids pedidos en cualquier
   // estado (incluidos archivados), para poder explicar por qué un producto ya no está disponible.
   const domain = templateIds
