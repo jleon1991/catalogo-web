@@ -1,16 +1,11 @@
-import React, { useEffect, useMemo, useState } from "react";
-
-const BRAND = {
-  name: "La Tiendita de Cris",
-  slogan: "Productos útiles, prácticos y divertidos para tu día a día.",
-  whatsapp: "51988694721",
-  odooShopUrl: "https://la-tiendita-de-cris.odoo.com/shop",
-};
-
-function formatPEN(value) {
-  const n = Number(value ?? 0);
-  return `S/ ${n.toFixed(2)}`;
-}
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { BRAND, formatPEN, waLink } from "./lib/brand";
+import { waBold } from "./lib/whatsapp";
+import { fetchJson, fetchProductsPage, fetchAllProducts } from "./lib/api";
+import { useDialog } from "./lib/useDialog";
+import { useCart } from "./cart/cartContext";
+import { getStockLimit, MAX_QTY_PER_ITEM } from "./cart/cartCore";
+import { CartDrawer, CartFloating, CartHeaderButton, CartToast, QtyStepper } from "./cart/CartUI";
 
 function getUrlParam(name, fallback = "") {
   try {
@@ -21,43 +16,26 @@ function getUrlParam(name, fallback = "") {
   }
 }
 
-function waLink(text) {
-  return `https://wa.me/${BRAND.whatsapp}?text=${encodeURIComponent(text)}`;
-}
-
-async function fetchJson(url) {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  return r.json();
-}
-
-async function fetchProductsPage({ limit = 60, offset = 0, categId = 0, q = "" }) {
-  const params = new URLSearchParams();
-  params.set("limit", String(limit));
-  params.set("offset", String(offset));
-  if (categId > 0) params.set("categ_id", String(categId));
-  if (q.trim()) params.set("q", q.trim());
-  return fetchJson(`/api/products2?${params.toString()}`);
-}
-
-async function fetchAllProducts({ q = "", max = 900 }) {
-  const all = [];
-  let offset = 0;
-  const limit = 120;
-  while (true) {
-    const page = await fetchProductsPage({ limit, offset, categId: 0, q });
-    const items = page.items || [];
-    all.push(...items);
-    if (items.length < limit) break;
-    offset += limit;
-    if (all.length >= max) break;
+// Compra individual (sin emojis: BUG-001, ver lib/whatsapp.js).
+function singleBuyText(p, qty = 1) {
+  const lines = [
+    `Hola, ${BRAND.name}.`,
+    "Estoy interesado en:",
+    waBold(p.name),
+    `Código: #${p.id}`,
+    `Precio: ${formatPEN(p.list_price)}`,
+  ];
+  if (qty > 1) {
+    lines.push(`Cantidad: ${qty}`);
+    lines.push(`*Subtotal: ${formatPEN((Math.round(Number(p.list_price) * 100) * qty) / 100)}*`);
   }
-  return all.slice(0, max);
+  lines.push("¿Hay stock?");
+  return lines.join("\n");
 }
 
 async function waitForImagesAndFonts() {
   if (document.fonts?.ready) {
-    try { await document.fonts.ready; } catch {}
+    try { await document.fonts.ready; } catch { /* sin fuentes: se continúa */ }
   }
   const imgs = Array.from(document.images || []);
   await Promise.all(
@@ -97,16 +75,36 @@ function Section({ title, subtitle, right, children }) {
   );
 }
 
-function ProductCard({ p, isPrint, onQuickView, isNew }) {
-  const buyText = `Hola 👋 Estoy interesado en:\n• ${p.name}\n• Precio: ${formatPEN(p.list_price)}\n¿Hay stock?`;
+function CardCartButton({ p }) {
+  const { addItem, qtyById } = useCart();
+  const inCart = qtyById.get(p.id) || 0;
+  return (
+    <>
+      <button
+        type="button"
+        className="ltc-btnAdd"
+        onClick={() => addItem(p, 1)}
+        data-testid="add-to-cart"
+        data-id={p.id}
+        aria-label={`Agregar ${p.name} al carrito`}
+      >
+        🛒 Agregar al carrito
+      </button>
+      {inCart > 0 && (
+        <div className="ltc-inCart" data-testid="in-cart-badge">✓ {inCart} en tu carrito</div>
+      )}
+    </>
+  );
+}
 
+function ProductCard({ p, isPrint, onQuickView, isNew }) {
   const imgSrc =
     isPrint && p.image && /^https?:\/\//i.test(p.image)
       ? `/api/image?url=${encodeURIComponent(p.image)}`
       : p.image;
 
   return (
-    <div className={`ltc-card${isPrint ? "" : " ltc-card--interactive"}`}>
+    <div className={`ltc-card${isPrint ? "" : " ltc-card--interactive"}`} data-product-id={p.id}>
       <div className="ltc-imageWrap">
         <img
           className="ltc-image"
@@ -118,21 +116,41 @@ function ProductCard({ p, isPrint, onQuickView, isNew }) {
         <div className="ltc-pill">{p.categ || "Otros"}</div>
         {isNew && !isPrint && <div className="ltc-badgeNew">NUEVO</div>}
         {!isPrint && onQuickView && (
-          <button className="ltc-quickView" onClick={() => onQuickView(p)}>
+          <button
+            type="button"
+            className="ltc-quickView"
+            onClick={() => onQuickView(p)}
+            aria-label={`Ver detalles de ${p.name}`}
+          >
             👁 Ver detalles
           </button>
         )}
       </div>
 
       <div className="ltc-cardBody">
-        <div className="ltc-title" title={p.name}>{p.name}</div>
+        {!isPrint && onQuickView ? (
+          <button type="button" className="ltc-title ltc-titleBtn" title={p.name} onClick={() => onQuickView(p)}>
+            {p.name}
+          </button>
+        ) : (
+          <div className="ltc-title" title={p.name}>{p.name}</div>
+        )}
         <div className="ltc-row">
           <div className="ltc-price">{formatPEN(p.list_price)}</div>
           <div className="ltc-meta">#{p.id}</div>
         </div>
-        <a className="ltc-btnWhats" href={waLink(buyText)} target="_blank" rel="noreferrer">
-          🛒 Comprar por WhatsApp
-        </a>
+        {isPrint ? (
+          <a
+            className="ltc-btnWhats"
+            href={waLink(singleBuyText(p))}
+            target="_blank"
+            rel="noreferrer"
+          >
+            🛒 Comprar por WhatsApp
+          </a>
+        ) : (
+          <CardCartButton p={p} />
+        )}
       </div>
     </div>
   );
@@ -180,26 +198,33 @@ function CategoryTiles({ categories, onPick, anchorId = "explorar" }) {
 }
 
 function ProductModal({ product, onClose }) {
-  useEffect(() => {
-    const handleKey = (e) => { if (e.key === "Escape") onClose(); };
-    document.addEventListener("keydown", handleKey);
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", handleKey);
-      document.body.style.overflow = "";
-    };
-  }, [onClose]);
+  const ref = useDialog(true, onClose);
+  const { addItem, qtyById } = useCart();
+  const [qty, setQty] = useState(1);
 
-  const buyText = `Hola 👋 Estoy interesado en:\n• ${product.name}\n• Precio: ${formatPEN(product.list_price)}\n¿Hay stock?`;
+  const stock = getStockLimit(product);
+  const inCart = qtyById.get(product.id) || 0;
+  const maxSelectable = Math.max(0, Math.min(MAX_QTY_PER_ITEM, stock ?? MAX_QTY_PER_ITEM) - inCart);
+  const soldOut = stock === 0;
+  const canAdd = !soldOut && maxSelectable > 0;
+  const shownQty = Math.max(1, Math.min(qty, maxSelectable || 1));
+
+  const onAdd = () => {
+    const r = addItem(product, shownQty);
+    if (r.ok) onClose();
+  };
 
   return (
     <div className="ltc-modalBackdrop" onClick={onClose}>
       <div
+        ref={ref}
+        data-ltc-dialog
         className="ltc-modal"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-label={product.name}
+        data-testid="product-modal"
       >
         <button className="ltc-modalClose" onClick={onClose} aria-label="Cerrar">✕</button>
 
@@ -212,13 +237,50 @@ function ProductModal({ product, onClose }) {
           <h2 className="ltc-modalTitle">{product.name}</h2>
           <div className="ltc-modalPrice">{formatPEN(product.list_price)}</div>
           <div className="ltc-modalMeta">Código de producto: #{product.id}</div>
+
+          <div className="ltc-modalStock" data-testid="modal-stock">
+            {stock == null
+              ? "ℹ️ Disponibilidad sujeta a confirmación por WhatsApp."
+              : soldOut
+                ? "Agotado por el momento."
+                : `Stock disponible: ${stock} unidades.`}
+          </div>
+
+          {canAdd ? (
+            <div className="ltc-modalQtyRow">
+              <span className="ltc-modalQtyLabel">Cantidad</span>
+              <QtyStepper
+                value={shownQty}
+                max={maxSelectable}
+                label={product.name}
+                onDec={() => setQty(Math.max(1, shownQty - 1))}
+                onInc={() => setQty(Math.min(maxSelectable, shownQty + 1))}
+              />
+              {inCart > 0 && <span className="ltc-inCart">✓ {inCart} ya en tu carrito</span>}
+            </div>
+          ) : (
+            !soldOut && (
+              <div className="ltc-modalStock">Ya tienes el máximo de unidades permitido en tu carrito.</div>
+            )
+          )}
+
+          <button
+            type="button"
+            className="ltc-btnAdd ltc-btnAdd--lg"
+            onClick={onAdd}
+            disabled={!canAdd}
+            data-testid="modal-add"
+          >
+            🛒 Agregar al carrito{canAdd && shownQty > 1 ? ` (${shownQty})` : ""}
+          </button>
           <a
-            className="ltc-btnWhats ltc-btnWhats--lg"
-            href={waLink(buyText)}
+            className="ltc-btnWhatsAlt"
+            href={waLink(singleBuyText(product, shownQty))}
             target="_blank"
             rel="noreferrer"
+            data-testid="modal-buy-now"
           >
-            🛒 Comprar por WhatsApp
+            💬 Comprar ahora por WhatsApp
           </a>
           <div className="ltc-modalNote">
             🚚 Envíos a todo el Perú • 💳 Pago contra entrega disponible
@@ -299,6 +361,14 @@ export default function CatalogoWeb() {
 
   const [selectedProduct, setSelectedProduct] = useState(null);
 
+  const { syncProducts, totals: cartTotals } = useCart();
+
+  // Mantiene precios/nombres del carrito al día con lo que se va leyendo de Odoo.
+  useEffect(() => {
+    if (isPrint) return;
+    syncProducts([...products, ...newArrivals, ...under50, ...giftIdeas]);
+  }, [isPrint, products, newArrivals, under50, giftIdeas, syncProducts]);
+
   const isHome = !isPrint && catId === 0 && !query.trim();
 
   // Top 15% by id = "new" badge
@@ -318,12 +388,17 @@ export default function CatalogoWeb() {
 
   useEffect(() => {
     if (isPrint) return;
+    // Ignora respuestas obsoletas: si el usuario cambia de búsqueda/categoría
+    // antes de que llegue la respuesta anterior, esta no debe pisar la nueva.
+    let stale = false;
     (async () => {
       setOffset(0);
       const page = await fetchProductsPage({ limit: 60, offset: 0, categId: catId, q: query });
+      if (stale) return;
       setProducts(page.items || []);
       setTotal(page.total || 0);
-    })().catch(() => { setProducts([]); setTotal(0); });
+    })().catch(() => { if (!stale) { setProducts([]); setTotal(0); } });
+    return () => { stale = true; };
   }, [catId, query, isPrint]);
 
   useEffect(() => {
@@ -408,12 +483,18 @@ export default function CatalogoWeb() {
     window.open(url.toString(), "_blank", "noopener,noreferrer");
   };
 
+  const filterKey = `${catId}|${query}`;
+  const filterKeyRef = useRef(filterKey);
+  useEffect(() => { filterKeyRef.current = filterKey; }, [filterKey]);
+
   const loadMore = async () => {
     if (loadingMore) return;
     setLoadingMore(true);
     try {
       const nextOffset = offset + 60;
+      const requestKey = filterKey;
       const page = await fetchProductsPage({ limit: 60, offset: nextOffset, categId: catId, q: query });
+      if (filterKeyRef.current !== requestKey) return; // el filtro cambió mientras cargaba
       setProducts((prev) => [...prev, ...(page.items || [])]);
       setOffset(nextOffset);
       setTotal(page.total || total);
@@ -435,10 +516,19 @@ export default function CatalogoWeb() {
       : BRAND.slogan;
 
   return (
-    <div className="ltc-page">
+    <div className={`ltc-page${!isPrint && cartTotals.units > 0 ? " ltc-page--hasCart" : ""}`}>
       {/* QUICK VIEW MODAL */}
       {selectedProduct && (
         <ProductModal product={selectedProduct} onClose={() => setSelectedProduct(null)} />
+      )}
+
+      {/* CARRITO (excluido de la vista de impresión / PDF) */}
+      {!isPrint && (
+        <>
+          <CartDrawer />
+          <CartFloating />
+          <CartToast />
+        </>
       )}
 
       {/* HERO */}
@@ -460,9 +550,10 @@ export default function CatalogoWeb() {
           </div>
 
           <div className="ltc-heroBtns">
+            {!isPrint && <CartHeaderButton />}
             <a
               className="ltc-btnWhatsTop"
-              href={waLink("Hola 👋 Quiero ayuda para elegir productos del catálogo. ¿Qué me recomiendas?")}
+              href={waLink(`Hola, ${BRAND.name}. Quiero ayuda para elegir productos del catálogo. ¿Qué me recomiendas?`)}
               target="_blank"
               rel="noreferrer"
             >
@@ -642,7 +733,7 @@ export default function CatalogoWeb() {
               </div>
               <a
                 className="ltc-btnWhatsTop"
-                href={waLink("Hola 👋 Quiero comprar. ¿Me ayudas?")}
+                href={waLink(`Hola, ${BRAND.name}. Quiero comprar. ¿Me ayudas?`)}
                 target="_blank"
                 rel="noreferrer"
               >
