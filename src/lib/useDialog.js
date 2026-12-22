@@ -1,12 +1,19 @@
 import { useEffect, useRef } from "react";
 
 let lockCount = 0;
+// Mientras haya un diálogo abierto, el contenido de fondo queda inerte (ni foco ni lector de pantalla).
+const BACKGROUND = ".hdr, main, .foot, .bnav, .skip";
+function setBackgroundInert(on) {
+  for (const el of document.querySelectorAll(BACKGROUND)) {
+    if (on) el.setAttribute("inert", ""); else el.removeAttribute("inert");
+  }
+}
 function lockScroll() {
-  if (lockCount++ === 0) document.body.style.overflow = "hidden";
+  if (lockCount++ === 0) { document.body.style.overflow = "hidden"; setBackgroundInert(true); }
 }
 function unlockScroll() {
   lockCount = Math.max(0, lockCount - 1);
-  if (lockCount === 0) document.body.style.overflow = "";
+  if (lockCount === 0) { document.body.style.overflow = ""; setBackgroundInert(false); }
 }
 
 const FOCUSABLE =
@@ -45,18 +52,14 @@ export function useDialog(active, onClose) {
         (el) => el.offsetParent !== null || el === document.activeElement
       );
       if (!els.length) return;
-      const firstEl = els[0];
-      const lastEl = els[els.length - 1];
-      if (e.shiftKey && document.activeElement === firstEl) {
-        e.preventDefault();
-        lastEl.focus();
-      } else if (!e.shiftKey && document.activeElement === lastEl) {
-        e.preventDefault();
-        firstEl.focus();
-      } else if (!ref.current.contains(document.activeElement)) {
-        e.preventDefault();
-        firstEl.focus();
-      }
+      // El foco se mueve siempre de forma explícita: Safari omite los enlaces con Tab
+      // por defecto y, sin esto, el foco podría salir del diálogo.
+      e.preventDefault();
+      const idx = els.indexOf(document.activeElement);
+      const next = idx === -1
+        ? els[0]
+        : els[(idx + (e.shiftKey ? -1 : 1) + els.length) % els.length];
+      next.focus();
     };
     document.addEventListener("keydown", onKey);
     return () => {
