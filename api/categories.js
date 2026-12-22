@@ -1,5 +1,6 @@
 // api/categories.js
 import xmlrpc from "xmlrpc";
+import { sendError } from "./_lib/safe.js";
 
 function rpcCall(client, method, params) {
   return new Promise((resolve, reject) => {
@@ -44,7 +45,6 @@ export default async function handler(req, res) {
     res.setHeader("Cache-Control", "s-maxage=900, stale-while-revalidate=86400");
     return res.status(200).json({ items: categories });
   } catch (err) {
-    console.error("[/api/categories] error:", err?.message, err?.stack);
-    return res.status(500).json({ error: "Internal error", detail: err?.message });
+    return sendError(res, "/api/categories", err);
   }
 }

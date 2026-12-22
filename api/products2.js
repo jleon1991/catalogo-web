@@ -1,4 +1,5 @@
 import xmlrpc from "xmlrpc";
+import { intParam, textParam, sendError } from "./_lib/safe.js";
 
 function rpcCall(client, method, params) {
   return new Promise((resolve, reject) => {
@@ -16,10 +17,10 @@ export default async function handler(req, res) {
       return res.status(500).json({ error: "Missing Odoo env vars" });
     }
 
-    const limit  = Math.min(parseInt(req.query.limit ?? "60", 10), 120);
-    const offset = Math.max(parseInt(req.query.offset ?? "0", 10), 0);
-    const q      = (req.query.q || "").trim();
-    const categId = req.query.categ_id !== undefined ? parseInt(req.query.categ_id, 10) : null;
+    const limit  = intParam(req.query.limit, { def: 60, min: 1, max: 120 });
+    const offset = intParam(req.query.offset, { def: 0, min: 0, max: 100000 });
+    const q      = textParam(req.query.q);
+    const categId = intParam(req.query.categ_id, { def: null, min: 0, max: 2147483647 });
 
     const common = xmlrpc.createClient({ url: `${ODOO_URL}/xmlrpc/2/common` });
     const object = xmlrpc.createClient({ url: `${ODOO_URL}/xmlrpc/2/object` });
@@ -63,7 +64,6 @@ export default async function handler(req, res) {
     res.setHeader("Cache-Control", "s-maxage=900, stale-while-revalidate=86400");
     return res.status(200).json({ total, limit, offset, items });
   } catch (err) {
-    console.error("[/api/products2] error:", err?.message, err?.stack);
-    return res.status(500).json({ error: "Internal error", detail: err?.message });
+    return sendError(res, "/api/products2", err);
   }
 }
