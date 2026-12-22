@@ -87,8 +87,8 @@ export function BottomNav({ onCategories, sheetOpen }) {
       <button type="button" className={`bnav-item${sheetOpen || (route.view === "list" && !isOpen) ? " is-active" : ""}`} onClick={onCategories} data-testid="bnav-categories">
         <IconGrid /> Categorías
       </button>
-      <button type="button" className={`bnav-item${isOpen ? " is-active" : ""}`} onClick={openCart} data-testid="cart-fab" aria-label={`Carrito, ${totals.units} ${totals.units === 1 ? "unidad" : "unidades"}`}>
-        <IconCart size={22} /> Carrito
+      <button type="button" className={`bnav-item${isOpen ? " is-active" : ""}`} onClick={openCart} data-testid="cart-fab" aria-label={`Carrito ${totals.units} ${totals.units === 1 ? "unidad" : "unidades"}`}>
+        <IconCart size={22} /> Carrito{" "}
         {totals.units > 0 && <span className="bnav-dot" aria-hidden="true">{totals.units > 99 ? "99+" : totals.units}</span>}
       </button>
       <a className="bnav-item is-wa" href={waLink(`Hola, ${BRAND.name}. Quiero ayuda para elegir productos del catálogo.`)} target="_blank" rel="noreferrer" data-testid="bnav-help">

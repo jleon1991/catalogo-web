@@ -177,7 +177,7 @@ export default function Header() {
     <header className="hdr no-print">
       <div className="wrap">
         <div className="hdr-row">
-          <a className="brand" href="/" onClick={(e) => { e.preventDefault(); navigate({}, { reset: true }); }} aria-label={`${BRAND.name}, ir al inicio`}>
+          <a className="brand" href="/" onClick={(e) => { e.preventDefault(); navigate({}, { reset: true }); }}>
             <BrandMark />
             <span className="brand-name">{BRAND.name}<small>Productos para tu día a día</small></span>
           </a>
@@ -186,8 +186,8 @@ export default function Header() {
             <a className="btn btn-wa-ghost hide-m" href={waLink(`Hola, ${BRAND.name}. Quiero ayuda para elegir productos del catálogo.`)} target="_blank" rel="noreferrer" data-testid="help-whatsapp">
               <IconWhatsApp size={18} /> Ayuda
             </a>
-            <button type="button" className="btn btn-primary" onClick={openCart} data-testid="cart-header-btn" aria-label={`Mi carrito, ${totals.units} ${totals.units === 1 ? "unidad" : "unidades"}`}>
-              <IconCart /> <span className="hide-m">Mi carrito</span>
+            <button type="button" className="btn btn-primary" onClick={openCart} data-testid="cart-header-btn" aria-label={`Mi carrito ${totals.units} ${totals.units === 1 ? "unidad" : "unidades"}`}>
+              <IconCart /> <span className="hide-m">Mi carrito</span>{" "}
               <span className={`cart-count${totals.units ? "" : " is-zero"}${bump ? " bump" : ""}`} data-testid="cart-count">{totals.units}</span>
             </button>
           </div>

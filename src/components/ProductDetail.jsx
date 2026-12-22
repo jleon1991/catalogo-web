@@ -67,7 +67,7 @@ function Gallery({ data, p, gallery, name }) {
         onMouseLeave={() => setZoom(null)}
         role="button"
         tabIndex={0}
-        aria-label={zoom ? "Alejar imagen" : "Ampliar imagen"}
+        aria-label={zoom ? "Toca para alejar la imagen" : "Toca para ampliar la imagen"}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();

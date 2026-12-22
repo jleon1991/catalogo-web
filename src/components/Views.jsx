@@ -79,7 +79,7 @@ function Banner({ catalog }) {
       <div className="banner-txt">
         <h1 id="banner-title">Todo para tu día a día, en un solo lugar</h1>
         <p>Elige tus productos, arma tu carrito y envía tu pedido por WhatsApp.</p>
-        <a className="btn btn-light" href={href({ all: true })} onClick={go({ all: true })}>Ver todo<span className="hide-m">&nbsp;el catálogo</span> <IconArrow /></a>
+        <a className="btn btn-light" href={href({ all: true })} onClick={go({ all: true })}><span>Ver todo<span className="hide-m"> el catálogo</span></span> <IconArrow /></a>
         <ul className="banner-facts">
           <li><b>{data.total}</b> productos disponibles</li>
           <li><b>{data.categories.filter((c) => c.count > 0).length}</b> categorías</li>
