@@ -2,7 +2,7 @@
 // en condiciones reales: TTFB, FCP, LCP, tiempo hasta ver productos y estado de la caché del catálogo.
 // Se envían una sola vez con sendBeacon a /api/metrics (mismo origen; sin servicios externos).
 
-const PRODUCTION_HOSTS = new Set(["catalogo-web-tj3k.vercel.app"]);
+const PRODUCTION_HOSTS = new Set(["catalogo-web-tj3k.vercel.app", "tienditadecris.pe", "www.tienditadecris.pe"]);
 let productsAt = null;
 let started = false;
 

@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /api/
 
-Sitemap: https://catalogo-web-tj3k.vercel.app/sitemap.xml
+Sitemap: https://www.tienditadecris.pe/sitemap.xml
