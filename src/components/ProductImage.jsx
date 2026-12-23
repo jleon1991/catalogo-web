@@ -5,11 +5,15 @@
 // - srcset con image_256 / image_512 / image_1024 versionadas (caché de 1 año en el navegador).
 // - Carga diferida fuera de la primera pantalla, prioridad alta para las imágenes principales,
 //   esqueleto mientras carga y alternativa visual si la foto no existe o falla.
+// - Recuperación automática: si la foto falla (p. ej., Odoo no disponible y sin copia en el CDN),
+//   se reintenta la MISMA URL a los 10 s, 30 s, 60 s y 120 s (solo con la pestaña visible) y al
+//   recuperar la conexión. La misma URL no fragmenta la caché; los errores del proxy no se cachean.
 import React, { useEffect, useRef, useState } from "react";
 import { useImageHint } from "../lib/imageHints";
 import { IconImage } from "./Icons";
 
 const SIZES = [256, 512, 1024];
+const RETRY_S = [10, 30, 60, 120];
 
 function srcFor(base, size, version) {
   return version ? `${base}_${size}?unique=${version}` : `${base}_${size}`;
@@ -28,13 +32,26 @@ function srcFor(base, size, version) {
  */
 export default function ProductImage({ base, version, id, alt = "", variant = "card", sizes = "(max-width: 767px) 45vw, 240px", priority = false, noImage = false, maxSize = 1024, zoom = null, className = "" }) {
   const [state, setState] = useState(noImage ? "error" : "loading");
+  const [attempt, setAttempt] = useState(0);
   const imgRef = useRef(null);
   const hint = useImageHint(id, version);
   const autoFrame = variant !== "thumb" && variant !== "round" ? hint?.frame : null;
 
   useEffect(() => {
     setState(noImage ? "error" : "loading");
+    setAttempt(0);
   }, [base, version, noImage]);
+
+  // Reintentos acotados tras un fallo de carga (no aplica si Odoo indica que no hay foto).
+  useEffect(() => {
+    if (state !== "error" || noImage || attempt >= RETRY_S.length || typeof window === "undefined") return undefined;
+    const retry = () => { setAttempt((a) => a + 1); setState("loading"); };
+    let timer = null;
+    const schedule = (ms) => { timer = setTimeout(() => (document.visibilityState === "visible" ? retry() : schedule(5000)), ms); };
+    schedule(RETRY_S[attempt] * 1000);
+    window.addEventListener("online", retry);
+    return () => { clearTimeout(timer); window.removeEventListener("online", retry); };
+  }, [state, attempt, noImage]);
 
   // Imagen ya en caché antes de hidratar: marcar como cargada.
   useEffect(() => {
@@ -69,6 +86,7 @@ export default function ProductImage({ base, version, id, alt = "", variant = "c
         </span>
       ) : (
         <img
+          key={attempt}
           ref={imgRef}
           src={src}
           srcSet={srcSet}
