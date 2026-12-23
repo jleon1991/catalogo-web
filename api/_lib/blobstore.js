@@ -5,8 +5,10 @@
 import { get, put, del, BlobPreconditionFailedError } from "@vercel/blob";
 import { PreconditionFailed, keysFor } from "./snapshot.js";
 
+// Solo OIDC: el almacén se identifica con BLOB_STORE_ID y el SDK se autentica con el token OIDC
+// del proyecto. No se usa ningún token estático de lectura/escritura.
 export function blobConfigured(env = process.env) {
-  return !!(env.BLOB_STORE_ID || env.BLOB_READ_WRITE_TOKEN);
+  return !!env.BLOB_STORE_ID;
 }
 
 export function envPrefix(env = process.env) {
