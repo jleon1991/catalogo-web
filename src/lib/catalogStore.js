@@ -1,20 +1,61 @@
 // Estado compartido del catálogo (una sola carga para toda la app) con frescura controlada.
 //
-// - El catálogo se pide a /api/catalog (caché del CDN: 60 s + hasta 60 s renovándose).
+// - El catálogo se pide a /api/catalog (caché del CDN: 60 s fresco + hasta 600 s sirviendo la
+//   última copia válida mientras se renueva en segundo plano).
+// - La antigüedad se mide desde la última sincronización correcta con Odoo (syncedAt), con la hora
+//   del servidor (cabeceras Date/Age), no con el reloj del dispositivo ni con la hora de descarga.
+// - Si llega una copia con más de 60 s, se vuelve a pedir a los pocos segundos para recoger la
+//   versión renovada (el CDN la actualiza en segundo plano).
 // - Mientras la página está visible se renueva cada 60 s; al volver a la pestaña, si pasó ese tiempo.
-// - Si una renovación falla se conservan los datos anteriores con aviso, hasta MAX_STALE_MS.
-//   Pasado ese límite no se muestran productos como disponibles (estado "expired").
+// - Si una renovación falla se conservan los datos anteriores con aviso mientras su antigüedad no
+//   supere MAX_DATA_AGE_MS (11 min = 60 s + 600 s del CDN). Pasado ese límite no se muestran
+//   productos como disponibles (estado "expired"). El pedido siempre se valida en vivo (/api/stock).
 import { useSyncExternalStore } from "react";
 import { buildIndex } from "./search.js";
 
 export const REFRESH_MS = 60_000;
-export const MAX_STALE_MS = 10 * 60_000;
+export const MAX_DATA_AGE_MS = 11 * 60_000;
+export const MAX_STALE_MS = MAX_DATA_AGE_MS; // compatibilidad con pruebas anteriores
+export const FRESH_MS = 60_000;
+export const AGED_NOTICE_MS = 2 * 60_000;
+const FOLLOWUP_DELAYS_MS = [6_000, 15_000];
 const TIMEOUT_MS = 15_000;
+// Primera carga (sin catálogo en pantalla): más margen y un reintento automático. Si varios clientes
+// llegan a la vez con la caché vacía, el primero la llena y el reintento la encuentra lista.
+const FIRST_TIMEOUT_MS = 25_000;
+const FIRST_RETRY_DELAY_MS = 1_500;
+const perfNow = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 
 const listeners = new Set();
-let state = { status: "idle", data: null, index: null, categoriesById: new Map(), loadedAt: 0, error: null, refreshing: false };
+let state = { status: "idle", data: null, index: null, categoriesById: new Map(), loadedAt: 0, error: null, refreshing: false, syncedAt: 0, ageBase: 0, receivedPerf: 0, cache: null };
 let timer = null;
 let inflight = null;
+let followup = null;
+let followupStep = 0;
+let lastAttempt = 0;
+
+/**
+ * Antigüedad del catálogo al recibirlo (ms), desde su sincronización con Odoo.
+ * Usa la hora del servidor: Age (segundos en la caché del CDN) y Date (hora de la respuesta).
+ * Se toma el mayor de ambos para no subestimar la antigüedad con ninguna de las dos semánticas
+ * de Date en cachés. Sin esas cabeceras, se recurre al reloj del dispositivo.
+ */
+export function ageAtReceipt({ syncedAt, dateHeader, ageHeader, clientNow = Date.now() }) {
+  const synced = Date.parse(syncedAt);
+  if (!Number.isFinite(synced)) return null;
+  const a = ageHeader == null || ageHeader === "" ? NaN : Number(ageHeader);
+  const fromAge = Number.isFinite(a) && a >= 0 ? a * 1000 : null;
+  const d = dateHeader ? Date.parse(dateHeader) : NaN;
+  const fromDate = Number.isFinite(d) ? Math.max(0, d - synced) : null;
+  if (fromAge == null && fromDate == null) return Math.max(0, clientNow - synced);
+  return Math.max(fromAge ?? 0, fromDate ?? 0);
+}
+
+/** Antigüedad actual del catálogo en memoria (ms); Infinity si no hay datos. */
+export function catalogAge(s = state, now = perfNow()) {
+  if (!s.data) return Infinity;
+  return s.ageBase + Math.max(0, now - s.receivedPerf);
+}
 
 function set(patch) {
   state = { ...state, ...patch };
@@ -28,23 +69,49 @@ function prepare(data) {
 }
 
 export function validateCatalog(d) {
-  return d && d.v === 2 && Array.isArray(d.items) && Array.isArray(d.categories) && typeof d.img === "string";
+  return !!d && d.v === 2 && Array.isArray(d.items) && d.items.length > 0 && Array.isArray(d.categories) && typeof d.img === "string"
+    && Number.isFinite(Date.parse(d.syncedAt || d.generatedAt));
 }
 
-export async function loadCatalog({ fetchImpl = globalThis.fetch } = {}) {
+async function fetchCatalogOnce(fetchImpl, timeoutMs) {
+  const r = await fetchImpl("/api/catalog", { signal: AbortSignal.timeout(timeoutMs) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const data = await r.json();
+  if (!validateCatalog(data)) throw new Error("Respuesta inválida");
+  return { r, data };
+}
+
+export async function loadCatalog({ fetchImpl = globalThis.fetch, retryDelayMs = FIRST_RETRY_DELAY_MS } = {}) {
   if (inflight) return inflight;
+  lastAttempt = Date.now();
   const first = !state.data;
   set(first ? { status: "loading", error: null } : { refreshing: true });
   inflight = (async () => {
     try {
-      const r = await fetchImpl("/api/catalog", { signal: AbortSignal.timeout(TIMEOUT_MS) });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const data = await r.json();
-      if (!validateCatalog(data)) throw new Error("Respuesta inválida");
-      set({ ...prepare(data), status: "ready", loadedAt: Date.now(), error: null, refreshing: false });
+      let res;
+      try {
+        res = await fetchCatalogOnce(fetchImpl, first ? FIRST_TIMEOUT_MS : TIMEOUT_MS);
+      } catch (e) {
+        if (!first) throw e;
+        await new Promise((z) => setTimeout(z, retryDelayMs));
+        res = await fetchCatalogOnce(fetchImpl, FIRST_TIMEOUT_MS);
+      }
+      const { r, data } = res;
+      const syncedAt = data.syncedAt || data.generatedAt;
+      const h = (k) => (r.headers && typeof r.headers.get === "function" ? r.headers.get(k) : null);
+      const ageBase = ageAtReceipt({ syncedAt, dateHeader: h("date"), ageHeader: h("age") });
+      const cache = h("x-vercel-cache");
+      if (ageBase >= MAX_DATA_AGE_MS) throw new Error("Catálogo vencido");
+      // Nunca se reemplaza un catálogo por otro más antiguo (otra región o copia del CDN).
+      if (state.data && Date.parse(syncedAt) < state.syncedAt) {
+        set({ status: catalogAge() < MAX_DATA_AGE_MS ? "ready" : "expired", loadedAt: Date.now(), error: null, refreshing: false });
+      } else {
+        set({ ...prepare(data), status: "ready", loadedAt: Date.now(), error: null, refreshing: false, syncedAt: Date.parse(syncedAt), ageBase, receivedPerf: perfNow(), cache });
+      }
+      scheduleFollowup();
     } catch (e) {
-      const age = Date.now() - state.loadedAt;
-      if (state.data && age < MAX_STALE_MS) set({ status: "stale", error: String(e.message || e), refreshing: false });
+      const age = catalogAge();
+      if (state.data && age < MAX_DATA_AGE_MS) set({ status: "stale", error: String(e.message || e), refreshing: false });
       else set({ status: state.data ? "expired" : "error", error: String(e.message || e), refreshing: false });
     } finally {
       inflight = null;
@@ -53,9 +120,19 @@ export async function loadCatalog({ fetchImpl = globalThis.fetch } = {}) {
   return inflight;
 }
 
+// Si la copia recibida no es fresca, se vuelve a pedir pronto para recoger la versión renovada.
+function scheduleFollowup() {
+  if (catalogAge() <= FRESH_MS) { followupStep = 0; return; }
+  if (followup || followupStep >= FOLLOWUP_DELAYS_MS.length || typeof window === "undefined") return;
+  followup = setTimeout(() => { followup = null; loadCatalog(); }, FOLLOWUP_DELAYS_MS[followupStep++]);
+}
+
 function tick() {
   if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
-  if (Date.now() - state.loadedAt >= REFRESH_MS) loadCatalog();
+  // Pasado el límite de antigüedad no se muestran productos hasta tener datos nuevos.
+  if (state.data && state.status !== "expired" && catalogAge() >= MAX_DATA_AGE_MS) { set({ status: "expired" }); loadCatalog(); return; }
+  // Renovación periódica; ante fallos, como máximo un intento por minuto (además de «Reintentar»).
+  if (Date.now() - Math.max(state.loadedAt, lastAttempt) >= REFRESH_MS) { followupStep = 0; loadCatalog(); }
 }
 
 export function startCatalogSync() {
@@ -70,6 +147,7 @@ export function retryCatalog() { return loadCatalog(); }
 
 function subscribe(l) { listeners.add(l); return () => listeners.delete(l); }
 const snapshot = () => state;
+export const getCatalogState = () => state;
 
 export function useCatalog() {
   return useSyncExternalStore(subscribe, snapshot, snapshot);

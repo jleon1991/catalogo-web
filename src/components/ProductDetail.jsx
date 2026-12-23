@@ -7,9 +7,10 @@ import { IconAlert, IconCart, IconClose, IconMinus, IconPlus, IconWhatsApp, Icon
 import { useCart } from "../cart/cartContext";
 import { useDialog } from "../lib/useDialog";
 import { closeProduct } from "../lib/router";
-import { formatPrice, galleryBase, imgBase, toCartProduct } from "../lib/storeData";
+import { formatPrice, formatSyncTime, galleryBase, imgBase, toCartProduct } from "../lib/storeData";
+import { fetchStock } from "../lib/api";
 import { BRAND, waLink } from "../lib/brand";
-import { MAX_QTY_PER_ITEM, lineKey } from "../cart/cartCore";
+import { MAX_QTY_PER_ITEM, SEND_FRESHNESS_MS, lineKey } from "../cart/cartCore";
 
 const detailCache = new Map();
 
@@ -151,8 +152,30 @@ export default function ProductDetail({ id, catalog }) {
   const lineInCart = p ? items.find((it) => lineKey(it) === lineKey({ id: p.id, variantId: variant?.id })) : null;
 
   const name = p?.name || "Producto";
-  const buyNowText = p
-    ? `Hola, ${BRAND.name}. Me interesa este producto:\n\n*${name}${variant ? ` (${variant.label})` : ""}*\nCódigo: #${p.id}\nCantidad: ${qty}\nPrecio: ${formatPrice(price)}\n\n¿Me confirman la disponibilidad? ¡Gracias!`
+
+  // Consulta por WhatsApp desde el detalle: antes de generar el mensaje se verifica en vivo
+  // (/api/stock, sin caché) precio y disponibilidad, igual que el pedido del carrito.
+  const [consult, setConsult] = useState({ status: "idle" });
+  const consultKey = p ? `${p.id}:${variant?.id || ""}:${qty}` : "";
+  const consultOk = consult.status === "ok" && consult.key === consultKey && Date.now() - consult.at < SEND_FRESHNESS_MS;
+  const consultState = consult.key === consultKey ? consult.status : "idle";
+  const verifyConsult = async () => {
+    if (!p || consultState === "checking") return;
+    const key = consultKey;
+    setConsult({ status: "checking", key });
+    try {
+      const { items: res } = await fetchStock([p.id]);
+      const it = res.find((x) => x.id === p.id);
+      const units = !it || !it.available ? 0 : variant && Array.isArray(it.vars) ? (it.vars.find((v) => v.id === variant.id)?.stock ?? 0) : it.stock;
+      if (units < 1) return setConsult({ status: "unavailable", key });
+      if (units < qty) return setConsult({ status: "over", key, units });
+      setConsult({ status: "ok", key, at: Date.now(), price: it.price, prevPrice: it.price !== price ? price : null });
+    } catch {
+      setConsult({ status: "error", key });
+    }
+  };
+  const buyNowText = p && consultOk
+    ? `Hola, ${BRAND.name}. Me interesa este producto:\n\n*${name}${variant ? ` (${variant.label})` : ""}*\nCódigo: #${p.id}\nCantidad: ${qty}\nPrecio: ${formatPrice(consult.price)}\n\nEs una consulta, no una reserva. ¿Me confirman la disponibilidad? ¡Gracias!`
     : "";
 
   const add = () => {
@@ -195,7 +218,9 @@ export default function ProductDetail({ id, catalog }) {
               {unavailable ? (
                 <span className="pd-avail is-out" data-testid="modal-stock">Agotado por ahora</span>
               ) : (
-                <span className="pd-avail" data-testid="modal-stock">Disponible</span>
+                <span className="pd-avail" data-testid="modal-stock">
+                  Disponible{catalog.syncedAt ? ` según el inventario de las ${formatSyncTime(catalog.syncedAt)}` : ""}
+                </span>
               )}
 
               {vars && (
@@ -229,10 +254,27 @@ export default function ProductDetail({ id, catalog }) {
                       Tienes {lineInCart.qty} en tu carrito · Ver carrito
                     </button>
                   )}
-                  <a className="btn btn-wa-ghost btn-block" href={waLink(buyNowText)} target="_blank" rel="noreferrer" data-testid="modal-buy-now">
-                    <IconWhatsApp size={18} /> Consultar este producto por WhatsApp
-                  </a>
-                  <p className="pd-note">Al enviar tu pedido, la tienda confirma la disponibilidad y el costo de envío por WhatsApp.</p>
+                  {consultOk ? (
+                    <a className="btn btn-wa btn-block" href={waLink(buyNowText)} target="_blank" rel="noreferrer" data-testid="modal-buy-now">
+                      <IconWhatsApp size={18} /> Abrir WhatsApp con la consulta
+                    </a>
+                  ) : (
+                    <button type="button" className="btn btn-wa-ghost btn-block" onClick={verifyConsult} disabled={consultState === "checking" || (!!vars && !variant)} data-testid="modal-buy-now">
+                      <IconWhatsApp size={18} /> {consultState === "checking" ? "Verificando disponibilidad…" : "Consultar este producto por WhatsApp"}
+                    </button>
+                  )}
+                  <div aria-live="polite" data-testid="consult-status">
+                    {consultOk && (
+                      <p className="pd-note">
+                        Precio y disponibilidad verificados ahora.
+                        {consult.prevPrice != null && <> <b>El precio cambió de {formatPrice(consult.prevPrice)} a {formatPrice(consult.price)}.</b></>}
+                      </p>
+                    )}
+                    {consultState === "unavailable" && <p className="pd-note is-err" data-testid="consult-unavailable">Este producto ya no está disponible.</p>}
+                    {consultState === "over" && <p className="pd-note is-err" data-testid="consult-over">{consult.units === 1 ? "Solo queda 1 unidad." : `Solo quedan ${consult.units} unidades.`} Ajusta la cantidad para consultar.</p>}
+                    {consultState === "error" && <p className="pd-note is-err" data-testid="consult-error">No pudimos verificar la disponibilidad. Revisa tu conexión e inténtalo de nuevo.</p>}
+                  </div>
+                  <p className="pd-note">Tu pedido o consulta es una solicitud, no una reserva: la tienda confirma la disponibilidad y el costo de envío por WhatsApp.</p>
                 </>
               )}
 

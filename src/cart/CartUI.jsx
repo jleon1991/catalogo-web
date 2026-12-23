@@ -297,7 +297,7 @@ export function CartDrawer() {
                 <strong data-testid="cart-total">{formatCents(totals.totalCents)}</strong>
               </div>
               <p className="foot-note">
-                Costo de envío pendiente de confirmar. Tu pedido es una solicitud: la tienda te confirmará por WhatsApp.
+                Costo de envío pendiente de confirmar. Tu pedido es una solicitud, no una reserva: la tienda te confirmará la disponibilidad por WhatsApp.
               </p>
 
               {isLong && (

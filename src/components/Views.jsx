@@ -7,7 +7,14 @@ import { filterProducts, SORTS } from "../lib/search";
 import { href, navigate, useRoute } from "../lib/router";
 import { BUDGET_MAX, HOME_LIMIT, SECTION_INFO, imgBase, isNew, sectionItems } from "../lib/storeData";
 import { BRAND, waLink } from "../lib/brand";
-import { retryCatalog } from "../lib/catalogStore";
+import { AGED_NOTICE_MS, catalogAge, retryCatalog } from "../lib/catalogStore";
+import { formatSyncTime } from "../lib/storeData";
+
+// Vuelve a pintar cada cierto tiempo (para textos relativos como «hace 3 min»).
+function useTicker(ms) {
+  const [, setN] = useState(0);
+  useEffect(() => { const t = setInterval(() => setN((n) => n + 1), ms); return () => clearInterval(t); }, [ms]);
+}
 
 const PAGE = 40;
 const CARD_SIZES = "(max-width: 767px) 46vw, (max-width: 1023px) 31vw, (max-width: 1179px) 23vw, 232px";
@@ -35,19 +42,34 @@ export function CatalogError({ onRetry }) {
   );
 }
 
-export function StaleNotice({ status }) {
-  if (status !== "stale" && status !== "expired") return null;
-  return (
-    <div className={`notice ${status === "expired" ? "notice--err" : "notice--warn"} no-print`} role="status" data-testid="stale-notice">
-      <IconAlert size={18} />
-      <span>
-        {status === "expired"
-          ? "No pudimos actualizar el catálogo desde hace varios minutos. La disponibilidad se confirmará al enviar tu pedido."
-          : "Estamos teniendo problemas para actualizar el catálogo. Mostramos la última información disponible."}{" "}
-        <button type="button" className="link-btn" onClick={() => retryCatalog()}>Actualizar</button>
-      </span>
-    </div>
-  );
+export function StaleNotice({ catalog }) {
+  useTicker(30_000);
+  const { status } = catalog;
+  const synced = catalog.syncedAt ? formatSyncTime(catalog.syncedAt) : null;
+  if (status === "stale" || status === "expired") {
+    return (
+      <div className={`notice ${status === "expired" ? "notice--err" : "notice--warn"} no-print`} role="status" data-testid="stale-notice">
+        <IconAlert size={18} />
+        <span>
+          {status === "expired"
+            ? "No pudimos actualizar el catálogo desde hace varios minutos. La disponibilidad se confirmará al enviar tu pedido."
+            : `Estamos teniendo problemas para actualizar el catálogo. Mostramos la información de las ${synced}.`}{" "}
+          <button type="button" className="link-btn" onClick={() => retryCatalog()}>Actualizar</button>
+        </span>
+      </div>
+    );
+  }
+  // Catálogo servido desde la caché con algunos minutos: se informa sin bloquear (se renueva solo).
+  const age = catalogAge(catalog);
+  if (status === "ready" && Number.isFinite(age) && age >= AGED_NOTICE_MS) {
+    const min = Math.floor(age / 60_000);
+    return (
+      <div className="notice notice--info no-print" role="status" data-testid="catalog-age">
+        <span>Inventario actualizado hace {min} min ({synced}). La disponibilidad se confirma al enviar tu pedido.</span>
+      </div>
+    );
+  }
+  return null;
 }
 
 export function SkeletonGrid({ n = 10 }) {

@@ -4,7 +4,9 @@ import { CartDrawer, CartToast } from "./cart/CartUI";
 import Header from "./components/Header";
 import { BottomNav, CategoryNav, CategorySheet, Footer } from "./components/Chrome";
 import { CatalogError, HomeView, ListingView, SkeletonGrid, StaleNotice } from "./components/Views";
-import { retryCatalog, startCatalogSync, useCatalog } from "./lib/catalogStore";
+import { getCatalogState, retryCatalog, startCatalogSync, useCatalog } from "./lib/catalogStore";
+import { markProductsVisible, startMetrics } from "./lib/metrics";
+import { rememberOpener } from "./lib/useDialog";
 import { requestImageHints } from "./lib/imageHints";
 import { useRoute } from "./lib/router";
 
@@ -16,9 +18,10 @@ function Store() {
   const route = useRoute();
   const [sheet, setSheet] = useState(false);
 
-  useEffect(() => { startCatalogSync(); requestImageHints(); }, []);
+  useEffect(() => { startCatalogSync(); requestImageHints(); startMetrics(getCatalogState); }, []);
 
   const ready = !!catalog.data && catalog.status !== "expired";
+  useEffect(() => { if (ready) markProductsVisible(); }, [ready]);
 
   if (route.view === "print") {
     return ready ? <Suspense fallback={null}><PrintView catalog={catalog} /></Suspense> : <main className="wrap">{catalog.status === "loading" || catalog.status === "idle" ? <SkeletonGrid n={8} /> : <CatalogError onRetry={retryCatalog} />}</main>;
@@ -30,7 +33,7 @@ function Store() {
       <Header />
       <main id="contenido" className="wrap" tabIndex={-1}>
         {ready && <CategoryNav catalog={catalog} />}
-        <StaleNotice status={catalog.status} />
+        <StaleNotice catalog={catalog} />
         {!ready ? (
           catalog.status === "error" || catalog.status === "expired" ? (
             <CatalogError onRetry={retryCatalog} />
@@ -44,7 +47,7 @@ function Store() {
         )}
       </main>
       <Footer catalog={ready ? catalog : null} />
-      <BottomNav onCategories={() => ready && setSheet(true)} sheetOpen={sheet} />
+      <BottomNav onCategories={() => { if (ready) { rememberOpener(); setSheet(true); } }} sheetOpen={sheet} />
       {sheet && ready && <CategorySheet catalog={catalog} onClose={() => setSheet(false)} />}
       {route.product > 0 && ready && (
         <Suspense fallback={null}>

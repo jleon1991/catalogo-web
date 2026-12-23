@@ -333,6 +333,7 @@ mark { background: transparent; color: inherit; font-weight: 800; }
 .pd-desc p { margin: 0 0 6px; }
 .pd-desc ul { margin: 0 0 6px; padding-left: 20px; }
 .pd-note { font-size: 13px; color: var(--ink-3); }
+.pd-note.is-err { color: var(--err-ink); font-weight: 600; }
 @media (max-width: 767px) {
   .pd { grid-template-columns: 1fr; padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
   .pd-gallery { padding: 12px; border-right: 0; border-bottom: 1px solid var(--line); }

@@ -9,6 +9,13 @@ export const BUDGET_MAX = 50;
 export const imgBase = (data, id) => `${data.img}/product.template/${id}/image`;
 export const galleryBase = (data, imageId) => `${data.img}/product.image/${imageId}/image`;
 
+/** Hora local (HH:MM) de la última sincronización del catálogo con Odoo. */
+export function formatSyncTime(ms) {
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" });
+}
+
 export function isNew(p, generatedAt) {
   if (!p.created) return false;
   const ref = generatedAt ? new Date(generatedAt) : new Date();

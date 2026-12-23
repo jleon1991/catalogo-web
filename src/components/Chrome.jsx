@@ -4,7 +4,7 @@ import ProductImage from "./ProductImage";
 import { IconCart, IconClose, IconGrid, IconHome, IconPdf, IconStore, IconWhatsApp } from "./Icons";
 import { useCart } from "../cart/cartContext";
 import { href, navigate, useRoute } from "../lib/router";
-import { imgBase } from "../lib/storeData";
+import { imgBase, formatSyncTime } from "../lib/storeData";
 import { BRAND, waLink } from "../lib/brand";
 import { useDialog } from "../lib/useDialog";
 
@@ -121,7 +121,7 @@ export function Footer({ catalog }) {
           </div>
         </div>
         <div className="foot-legal">
-          Precios en soles (S/). Las fotos y descripciones provienen del catálogo de la tienda. Solo se muestran productos con unidades disponibles.
+          Precios en soles (S/). Las fotos y descripciones provienen del catálogo de la tienda. Solo se muestran productos con unidades disponibles{catalog?.syncedAt ? ` según el inventario de las ${formatSyncTime(catalog.syncedAt)}` : ""}; la disponibilidad se confirma al enviar tu pedido.
           {" "}© {new Date().getFullYear()} {BRAND.name}.
         </div>
       </div>
