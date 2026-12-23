@@ -7,6 +7,7 @@ import { href, navigate, useRoute } from "../lib/router";
 import { imgBase, formatSyncTime } from "../lib/storeData";
 import { BRAND, waLink } from "../lib/brand";
 import { useDialog } from "../lib/useDialog";
+import { useReferenceMode } from "../lib/referenceMode";
 
 const go = (patch) => (e) => {
   if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return;
@@ -99,6 +100,7 @@ export function BottomNav({ onCategories, sheetOpen }) {
 }
 
 export function Footer({ catalog }) {
+  const reference = useReferenceMode();
   const cats = catalog?.data?.categories.filter((c) => c.count > 0) || [];
   return (
     <footer className="foot no-print">
@@ -121,7 +123,7 @@ export function Footer({ catalog }) {
           </div>
         </div>
         <div className="foot-legal">
-          Precios en soles (S/). Las fotos y descripciones provienen del catálogo de la tienda. Solo se muestran productos con unidades disponibles{catalog?.syncedAt ? ` según el inventario de las ${formatSyncTime(catalog.syncedAt)}` : ""}; la disponibilidad se confirma al enviar tu pedido.
+          Precios en soles (S/). Las fotos y descripciones provienen del catálogo de la tienda. {reference && catalog?.syncedAt ? `Catálogo de referencia de las ${formatSyncTime(catalog.syncedAt)}: precios referenciales y disponibilidad por confirmar.` : <>Solo se muestran productos con unidades disponibles{catalog?.syncedAt ? ` según el inventario de las ${formatSyncTime(catalog.syncedAt)}` : ""}; la disponibilidad se confirma al enviar tu pedido.</>}
           {" "}© {new Date().getFullYear()} {BRAND.name}.
         </div>
       </div>

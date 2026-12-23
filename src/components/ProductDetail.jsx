@@ -11,6 +11,7 @@ import { formatPrice, formatSyncTime, galleryBase, imgBase, toCartProduct } from
 import { fetchStock } from "../lib/api";
 import { BRAND, waLink } from "../lib/brand";
 import { MAX_QTY_PER_ITEM, SEND_FRESHNESS_MS, lineKey } from "../cart/cartCore";
+import { useReferenceMode } from "../lib/referenceMode";
 
 const detailCache = new Map();
 
@@ -121,6 +122,7 @@ function Description({ blocks }) {
 }
 
 export default function ProductDetail({ id, catalog }) {
+  const reference = useReferenceMode();
   const { data, byId, categoriesById } = catalog;
   const p = byId?.get(id) || null;
   const det = useProductDetail(p ? id : 0);
@@ -213,10 +215,14 @@ export default function ProductDetail({ id, catalog }) {
             <div className="pd-info">
               {category && <span className="pd-cat">{category.name}</span>}
               <h2 id="pd-title" className="pd-title">{name}</h2>
-              <div className="pd-price" data-testid="pd-price">{formatPrice(price)}</div>
+              <div className="pd-price" data-testid="pd-price">{formatPrice(price)}{reference && <small className="price-ref"> precio referencial</small>}</div>
               <div className="pd-meta">Código #{p.id}{live?.code ? ` · Ref. ${live.code}` : ""}</div>
               {unavailable ? (
                 <span className="pd-avail is-out" data-testid="modal-stock">Agotado por ahora</span>
+              ) : reference ? (
+                <span className="pd-avail is-ref" data-testid="modal-stock">
+                  Disponibilidad por confirmar (catálogo de referencia de las {formatSyncTime(catalog.syncedAt)})
+                </span>
               ) : (
                 <span className="pd-avail" data-testid="modal-stock">
                   Disponible{catalog.syncedAt ? ` según el inventario de las ${formatSyncTime(catalog.syncedAt)}` : ""}

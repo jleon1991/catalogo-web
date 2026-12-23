@@ -2,9 +2,10 @@
 // ?print=1&scope=all|filtered&catId=ID&q=texto). Usa el diálogo de impresión del navegador.
 import React, { useEffect, useMemo } from "react";
 import { filterProducts } from "../lib/search";
-import { formatPrice, imgBase } from "../lib/storeData";
+import { formatPrice, formatSyncTime, imgBase } from "../lib/storeData";
 import { BRAND, waLink } from "../lib/brand";
 import { BrandMark } from "./Icons";
+import { useReferenceMode } from "../lib/referenceMode";
 
 function waitForImages(timeoutMs = 12000) {
   const imgs = Array.from(document.querySelectorAll(".print-view img"));
@@ -20,6 +21,7 @@ export default function PrintView({ catalog }) {
   const q = (params.get("q") || "").slice(0, 100);
   const filtered = scope === "filtered" && (catId || q);
 
+  const reference = useReferenceMode();
   const groups = useMemo(() => {
     const list = filterProducts(index, { q: filtered ? q : "", cat: filtered ? catId : 0, sort: "featured" });
     return data.categories
@@ -51,7 +53,7 @@ export default function PrintView({ catalog }) {
             <p>{title} · {today}</p>
           </div>
         </div>
-        <p style={{ marginTop: 14 }}>{BRAND.slogan} Pedidos por WhatsApp: +{BRAND.whatsapp.replace(/^51/, "51 ")}. Precios en soles, sujetos a confirmación de disponibilidad.</p>
+        <p style={{ marginTop: 14 }}>{BRAND.slogan} Pedidos por WhatsApp: +{BRAND.whatsapp.replace(/^51/, "51 ")}. Precios en soles, sujetos a confirmación de disponibilidad.{reference && catalog.syncedAt ? ` Catálogo de referencia de las ${formatSyncTime(catalog.syncedAt)}: precios referenciales.` : ""}</p>
       </div>
       {!filtered && (
         <div className="print-keep">

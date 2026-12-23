@@ -441,3 +441,8 @@ mark { background: transparent; color: inherit; font-weight: 800; }
 .print-index { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .print-index div { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 10px; }
 .print-wa { display: block; text-align: center; margin-top: 8px; font-size: 12.5px; font-weight: 700; color: var(--wa-700); text-decoration: none; border: 1.5px solid #BFE3CC; border-radius: var(--r-sm); padding: 6px; }
+
+/* Modo referencia (catálogo con más de 11 min): precios referenciales y disponibilidad por confirmar. */
+.price-ref { font-size: 0.72em; font-weight: 500; color: var(--ink-2); }
+.pd-avail.is-ref { color: var(--warn-ink); }
+.foot-note.is-warn { color: var(--warn-ink); font-weight: 600; }

@@ -16,6 +16,7 @@ import {
 } from "./cartCore";
 import { BRAND } from "../lib/brand";
 import { useDialog } from "../lib/useDialog";
+import { useReferenceMode } from "../lib/referenceMode";
 import { IconAlert, IconCart, IconCheck, IconClose, IconCopy, IconMinus, IconPlus, IconRefresh, IconTrash, IconWhatsApp } from "../components/Icons";
 
 async function copyText(text) {
@@ -160,6 +161,7 @@ function ValidationStatus({ validation, revalidate }) {
 }
 
 export function CartDrawer() {
+  const reference = useReferenceMode();
   const {
     items, totals, isOpen, closeCart, clearCart, validation, revalidate,
     acknowledgeChanges, showToast,
@@ -296,6 +298,7 @@ export function CartDrawer() {
                 <span>Total</span>
                 <strong data-testid="cart-total">{formatCents(totals.totalCents)}</strong>
               </div>
+              {reference && <p className="foot-note is-warn" data-testid="cart-reference">Catálogo en modo referencia: los precios se confirman al verificar tu pedido en línea. Si no podemos verificarlo, el envío queda bloqueado.</p>}
               <p className="foot-note">
                 Costo de envío pendiente de confirmar. Tu pedido es una solicitud, no una reserva: la tienda te confirmará la disponibilidad por WhatsApp.
               </p>

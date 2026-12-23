@@ -9,6 +9,7 @@ import { BUDGET_MAX, HOME_LIMIT, SECTION_INFO, imgBase, isNew, sectionItems } fr
 import { BRAND, waLink } from "../lib/brand";
 import { AGED_NOTICE_MS, catalogAge, retryCatalog } from "../lib/catalogStore";
 import { formatSyncTime } from "../lib/storeData";
+import { useReferenceMode } from "../lib/referenceMode";
 
 // Vuelve a pintar cada cierto tiempo (para textos relativos como «hace 3 min»).
 function useTicker(ms) {
@@ -46,6 +47,17 @@ export function StaleNotice({ catalog }) {
   useTicker(30_000);
   const { status } = catalog;
   const synced = catalog.syncedAt ? formatSyncTime(catalog.syncedAt) : null;
+  if (status === "reference") {
+    return (
+      <div className="notice notice--warn no-print" role="alert" data-testid="reference-notice">
+        <IconAlert size={18} />
+        <span>
+          <b>La información podría no estar actualizada.</b> No pudimos actualizar el catálogo desde las {synced}: lo mostramos solo como referencia. Los precios son referenciales y la disponibilidad no está confirmada; al enviar tu pedido la verificamos en línea.{" "}
+          <button type="button" className="link-btn" onClick={() => retryCatalog()}>Actualizar</button>
+        </span>
+      </div>
+    );
+  }
   if (status === "stale" || status === "expired") {
     return (
       <div className={`notice ${status === "expired" ? "notice--err" : "notice--warn"} no-print`} role="status" data-testid="stale-notice">
@@ -83,6 +95,7 @@ export function SkeletonGrid({ n = 10 }) {
 /* ---------- inicio ---------- */
 
 function Banner({ catalog }) {
+  const reference = useReferenceMode();
   const { data } = catalog;
   const picks = useMemo(() => {
     // Tres productos destacados con foto propia y de categorías distintas.
@@ -103,7 +116,7 @@ function Banner({ catalog }) {
         <p>Elige tus productos, arma tu carrito y envía tu pedido por WhatsApp.</p>
         <a className="btn btn-light" href={href({ all: true })} onClick={go({ all: true })}><span>Ver todo<span className="hide-m"> el catálogo</span></span> <IconArrow /></a>
         <ul className="banner-facts">
-          <li><b>{data.total}</b> productos disponibles</li>
+          <li><b>{data.total}</b> {reference ? "productos en el catálogo" : "productos disponibles"}</li>
           <li><b>{data.categories.filter((c) => c.count > 0).length}</b> categorías</li>
           <li>Pedido directo por <b>WhatsApp</b></li>
         </ul>

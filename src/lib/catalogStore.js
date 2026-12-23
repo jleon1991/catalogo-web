@@ -8,8 +8,11 @@
 //   versión renovada (el CDN la actualiza en segundo plano).
 // - Mientras la página está visible se renueva cada 60 s; al volver a la pestaña, si pasó ese tiempo.
 // - Si una renovación falla se conservan los datos anteriores con aviso mientras su antigüedad no
-//   supere MAX_DATA_AGE_MS (11 min = 60 s + 600 s del CDN). Pasado ese límite no se muestran
-//   productos como disponibles (estado "expired"). El pedido siempre se valida en vivo (/api/stock).
+//   supere MAX_DATA_AGE_MS (11 min). Entre 11 min y REFERENCE_MAX_MS (6 h) el catálogo pasa a MODO
+//   REFERENCIA (estado "reference"): se muestra con advertencia, sin afirmar disponibilidad y con
+//   precios referenciales; se reintenta cada 30 s y vuelve solo al modo normal cuando llega una copia
+//   vigente. Pasadas 6 h no se muestra el catálogo (estado "expired"). El pedido y la consulta
+//   siempre se validan en vivo (/api/stock) y se bloquean si no se puede validar.
 import { useSyncExternalStore } from "react";
 import { buildIndex } from "./search.js";
 
@@ -18,6 +21,10 @@ export const MAX_DATA_AGE_MS = 11 * 60_000;
 export const MAX_STALE_MS = MAX_DATA_AGE_MS; // compatibilidad con pruebas anteriores
 export const FRESH_MS = 60_000;
 export const AGED_NOTICE_MS = 2 * 60_000;
+export const REFERENCE_MAX_MS = 6 * 60 * 60_000;
+const REFERENCE_RETRY_MS = 30_000;
+/** Estado de presentación según la antigüedad: ready (≤ 11 min) · reference (≤ 6 h) · expired. */
+export const modeForAge = (age) => (age < MAX_DATA_AGE_MS ? "ready" : age < REFERENCE_MAX_MS ? "reference" : "expired");
 const FOLLOWUP_DELAYS_MS = [6_000, 15_000];
 const TIMEOUT_MS = 15_000;
 // Primera carga (sin catálogo en pantalla): más margen y un reintento automático. Si varios clientes
@@ -47,8 +54,10 @@ export function ageAtReceipt({ syncedAt, dateHeader, ageHeader, clientNow = Date
   const fromAge = Number.isFinite(a) && a >= 0 ? a * 1000 : null;
   const d = dateHeader ? Date.parse(dateHeader) : NaN;
   const fromDate = Number.isFinite(d) ? Math.max(0, d - synced) : null;
-  if (fromAge == null && fromDate == null) return Math.max(0, clientNow - synced);
-  return Math.max(fromAge ?? 0, fromDate ?? 0);
+  // Sin Date (no ocurre en navegadores reales), se usa el reloj del dispositivo como estimación
+  // adicional: Age solo mide el tiempo en la caché, no desde la sincronización.
+  const fromClient = fromDate == null ? Math.max(0, clientNow - synced) : null;
+  return Math.max(fromAge ?? 0, fromDate ?? 0, fromClient ?? 0);
 }
 
 /** Antigüedad actual del catálogo en memoria (ms); Infinity si no hay datos. */
@@ -69,7 +78,8 @@ function prepare(data) {
 }
 
 export function validateCatalog(d) {
-  return !!d && d.v === 2 && Array.isArray(d.items) && d.items.length > 0 && Array.isArray(d.categories) && typeof d.img === "string"
+  // Un catálogo vacío solo es válido si el servidor lo declara confirmado por Odoo (empty: true).
+  return !!d && d.v === 2 && Array.isArray(d.items) && (d.items.length > 0 || d.empty === true) && Array.isArray(d.categories) && typeof d.img === "string"
     && Number.isFinite(Date.parse(d.syncedAt || d.generatedAt));
 }
 
@@ -101,18 +111,19 @@ export async function loadCatalog({ fetchImpl = globalThis.fetch, retryDelayMs =
       const h = (k) => (r.headers && typeof r.headers.get === "function" ? r.headers.get(k) : null);
       const ageBase = ageAtReceipt({ syncedAt, dateHeader: h("date"), ageHeader: h("age") });
       const cache = h("x-vercel-cache");
-      if (ageBase >= MAX_DATA_AGE_MS) throw new Error("Catálogo vencido");
+      const source = h("x-catalog-source");
+      if (ageBase >= REFERENCE_MAX_MS) throw new Error("Catálogo vencido");
       // Nunca se reemplaza un catálogo por otro más antiguo (otra región o copia del CDN).
       if (state.data && Date.parse(syncedAt) < state.syncedAt) {
-        set({ status: catalogAge() < MAX_DATA_AGE_MS ? "ready" : "expired", loadedAt: Date.now(), error: null, refreshing: false });
+        set({ status: modeForAge(catalogAge()), loadedAt: Date.now(), error: null, refreshing: false });
       } else {
-        set({ ...prepare(data), status: "ready", loadedAt: Date.now(), error: null, refreshing: false, syncedAt: Date.parse(syncedAt), ageBase, receivedPerf: perfNow(), cache });
+        set({ ...prepare(data), status: modeForAge(ageBase), loadedAt: Date.now(), error: null, refreshing: false, syncedAt: Date.parse(syncedAt), ageBase, receivedPerf: perfNow(), cache, source });
       }
       scheduleFollowup();
     } catch (e) {
       const age = catalogAge();
-      if (state.data && age < MAX_DATA_AGE_MS) set({ status: "stale", error: String(e.message || e), refreshing: false });
-      else set({ status: state.data ? "expired" : "error", error: String(e.message || e), refreshing: false });
+      const mode = state.data ? modeForAge(age) : "error";
+      set({ status: mode === "ready" ? "stale" : mode, error: String(e.message || e), refreshing: false });
     } finally {
       inflight = null;
     }
@@ -129,10 +140,14 @@ function scheduleFollowup() {
 
 function tick() {
   if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
-  // Pasado el límite de antigüedad no se muestran productos hasta tener datos nuevos.
-  if (state.data && state.status !== "expired" && catalogAge() >= MAX_DATA_AGE_MS) { set({ status: "expired" }); loadCatalog(); return; }
-  // Renovación periódica; ante fallos, como máximo un intento por minuto (además de «Reintentar»).
-  if (Date.now() - Math.max(state.loadedAt, lastAttempt) >= REFRESH_MS) { followupStep = 0; loadCatalog(); }
+  // Cambio de modo por antigüedad (normal → referencia → vencido) sin esperar a la red.
+  if (state.data && state.status !== "error") {
+    const mode = modeForAge(catalogAge());
+    if (mode !== "ready" && state.status !== mode) { set({ status: mode }); loadCatalog(); return; }
+  }
+  // Renovación periódica (cada 60 s; cada 30 s en modo referencia para recuperar el modo normal).
+  const every = state.status === "reference" || state.status === "expired" ? REFERENCE_RETRY_MS : REFRESH_MS;
+  if (Date.now() - Math.max(state.loadedAt, lastAttempt) >= every) { followupStep = 0; loadCatalog(); }
 }
 
 export function startCatalogSync() {

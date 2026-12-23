@@ -7,6 +7,7 @@ import { useCart } from "../cart/cartContext";
 import { maxQtyFor } from "../cart/cartCore";
 import { openProduct, href } from "../lib/router";
 import { formatPrice, imgBase, toCartProduct } from "../lib/storeData";
+import { useReferenceMode } from "../lib/referenceMode";
 
 function CardAction({ p, data, category }) {
   const { addItem, items, increment, decrement, removeItem } = useCart();
@@ -51,6 +52,7 @@ function CardAction({ p, data, category }) {
 }
 
 function ProductCard({ p, data, category, isNew = false, priority = false, sizes }) {
+  const reference = useReferenceMode();
   return (
     <article className="card" data-product-id={p.id} aria-labelledby={`pn-${p.id}`}>
       <div className="card-media">
@@ -74,7 +76,7 @@ function ProductCard({ p, data, category, isNew = false, priority = false, sizes
         >
           {p.name}
         </a>
-        <span className="card-price" data-testid="card-price">{formatPrice(p.price)}</span>
+        <span className="card-price" data-testid="card-price">{formatPrice(p.price)}{reference && <small className="price-ref"> referencial</small>}</span>
         <div className="card-action">
           <CardAction p={p} data={data} category={category} />
         </div>

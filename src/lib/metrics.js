@@ -28,7 +28,7 @@ export function startMetrics(getCatalog) {
       dev: matchMedia("(max-width: 767px)").matches ? "m" : "d",
       nav: nav?.type, ttfb: nav?.responseStart, fcp: fcp?.startTime, lcp, products: productsAt,
       catalogMs: cat ? cat.responseEnd - cat.startTime : null, catalogTtfb: cat ? cat.responseStart - cat.startTime : null,
-      cache: c?.cache || null, ageS: c?.data ? Math.round((c.ageBase || 0) / 1000) : null, status: c?.status,
+      cache: c?.cache || null, src: c?.source || null, ageS: c?.data ? Math.round((c.ageBase || 0) / 1000) : null, status: c?.status,
     };
     navigator.sendBeacon("/api/metrics", JSON.stringify(body));
   };
