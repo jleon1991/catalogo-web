@@ -1,0 +1,66 @@
+// Selecciones comerciales a partir de datos reales de Odoo (sin popularidad ni precios rebajados inventados).
+import { sortProducts } from "./search.js";
+
+export const NEW_DAYS = 30;          // "Nuevo": alta en Odoo en los últimos 30 días
+export const HOME_LIMIT = 10;
+export const GIFT_MIN_PRICE = 30;
+export const BUDGET_MAX = 50;
+
+export const imgBase = (data, id) => `${data.img}/product.template/${id}/image`;
+export const galleryBase = (data, imageId) => `${data.img}/product.image/${imageId}/image`;
+
+/** Hora local (HH:MM) de la última sincronización del catálogo con Odoo. */
+export function formatSyncTime(ms) {
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" });
+}
+
+export function isNew(p, generatedAt) {
+  if (!p.created) return false;
+  const ref = generatedAt ? new Date(generatedAt) : new Date();
+  return (ref - new Date(`${p.created}T00:00:00Z`)) / 86_400_000 <= NEW_DAYS;
+}
+
+/** Ideas para regalo: selección estable repartida entre categorías (desde S/ 30), sin aleatoriedad. */
+export function giftSelection(items, categories) {
+  const byNewest = sortProducts(items.filter((p) => p.price >= GIFT_MIN_PRICE), "newest");
+  const pools = categories.filter((c) => c.count > 0).map((c) => byNewest.filter((p) => p.cat === c.id));
+  const out = [];
+  for (let i = 0; out.length < byNewest.length && i < byNewest.length; i++) {
+    let added = false;
+    for (const pool of pools) if (pool[i]) { out.push(pool[i]); added = true; }
+    if (!added) break;
+  }
+  return out;
+}
+
+export const SECTION_INFO = {
+  novedades: { title: "Novedades", subtitle: "Lo último que llegó a la tienda.", sort: "newest" },
+  destacados: { title: "Destacados", subtitle: "Selección de la tienda, en el orden de la tienda Odoo.", sort: "featured" },
+  regalo: { title: "Ideas para regalar", subtitle: "Opciones de distintas categorías, desde S/ 30.", sort: "" },
+  hasta50: { title: "Hasta S/ 50", subtitle: "Productos a precios accesibles.", sort: "price_asc" },
+};
+
+export function sectionItems(section, data) {
+  const items = data.items;
+  switch (section) {
+    case "novedades": return sortProducts(items, "newest");
+    case "destacados": return sortProducts(items, "featured");
+    case "regalo": return giftSelection(items, data.categories);
+    case "hasta50": return sortProducts(items.filter((p) => p.price <= BUDGET_MAX), "featured");
+    default: return items;
+  }
+}
+
+export function formatPrice(n) {
+  const v = Number(n);
+  return `S/ ${(Number.isFinite(v) ? v : 0).toFixed(2)}`;
+}
+
+/** Producto del catálogo → línea de carrito (formato compatible con v1.1). */
+export function toCartProduct(p, data, category, variant = null) {
+  const out = { id: p.id, name: p.name, list_price: p.price, image: `${imgBase(data, p.id)}_256?unique=${p.v}`, categ: category?.name || "" };
+  if (variant) { out.variantId = variant.id; out.variantLabel = variant.label; }
+  return out;
+}

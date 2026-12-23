@@ -1,18 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { CartContext } from "./cartContext";
+import { rememberOpener } from "../lib/useDialog";
 import {
   CART_STORAGE_KEY,
   cartReducer,
   cartTotals,
+  lineKey,
   loadStoredCart,
   maxQtyFor,
   normalizeProduct,
   serializeCart,
 } from "./cartCore";
-import { fetchCatalog } from "../lib/api";
+import { fetchStock } from "../lib/api";
 
 const REVALIDATE_TTL_MS = 60_000;
-
 export default function CartProvider({ children }) {
   const [items, dispatch] = useReducer(cartReducer, undefined, () => loadStoredCart());
   const [isOpen, setIsOpen] = useState(false);
@@ -70,8 +71,8 @@ export default function CartProvider({ children }) {
   const addItem = useCallback((product, qty = 1) => {
     const p = normalizeProduct(product);
     if (!p) return { ok: false, added: 0 };
-    const cur = itemsRef.current.find((it) => it.id === p.id);
-    const limit = maxQtyFor({ stock: p.stock });
+    const cur = itemsRef.current.find((it) => lineKey(it) === lineKey(p));
+    const limit = maxQtyFor({ stock: p.stock ?? cur?.stock ?? null });
     const before = cur?.qty || 0;
     const after = Math.min(before + Math.max(1, qty), limit);
     const added = after - before;
@@ -85,7 +86,8 @@ export default function CartProvider({ children }) {
       return { ok: false, added: 0 };
     }
     dispatch({ type: "ADD", product, qty: added });
-    const short = p.name.length > 42 ? `${p.name.slice(0, 40)}…` : p.name;
+    const fullName = p.variantLabel ? `${p.name} (${p.variantLabel})` : p.name;
+    const short = fullName.length > 42 ? `${fullName.slice(0, 40)}…` : fullName;
     showToast(
       added < qty
         ? `Se agregaron ${added} de ${qty}: límite de unidades alcanzado.`
@@ -95,10 +97,11 @@ export default function CartProvider({ children }) {
     return { ok: true, added };
   }, [showToast]);
 
-  const increment = useCallback((id) => dispatch({ type: "INC", id }), []);
-  const decrement = useCallback((id) => dispatch({ type: "DEC", id }), []);
-  const setQty = useCallback((id, qty) => dispatch({ type: "SET_QTY", id, qty }), []);
-  const removeItem = useCallback((id) => dispatch({ type: "REMOVE", id }), []);
+  // Las acciones aceptan la clave de línea (id o "id:variante"); un id numérico sigue funcionando (v1.1).
+  const increment = useCallback((key) => dispatch({ type: "INC", key }), []);
+  const decrement = useCallback((key) => dispatch({ type: "DEC", key }), []);
+  const setQty = useCallback((key, qty) => dispatch({ type: "SET_QTY", key, qty }), []);
+  const removeItem = useCallback((key) => dispatch({ type: "REMOVE", key }), []);
   const clearCart = useCallback(() => dispatch({ type: "CLEAR" }), []);
   const acknowledgeChanges = useCallback(() => dispatch({ type: "ACK_CHANGES" }), []);
 
@@ -108,27 +111,55 @@ export default function CartProvider({ children }) {
     dispatch({ type: "SYNC", products, authoritative: false });
   }, []);
 
-  /** Relee el catálogo publicado completo y revalida cada línea del carrito. */
+  /**
+   * Verifica en Odoo (vía /api/stock, sin caché) precio, publicación y unidades disponibles
+   * de cada producto del carrito. Nunca elimina líneas: las marca para que el cliente decida.
+   */
+  const inflight = useRef(null);
   const revalidate = useCallback(async ({ force = false } = {}) => {
-    if (!itemsRef.current.length) return;
+    if (!itemsRef.current.length) return null;
     const v = validationRef.current;
-    if (v.status === "checking") return;
-    if (!force && v.status === "ok" && Date.now() - v.checkedAt < REVALIDATE_TTL_MS) return;
+    if (inflight.current) return inflight.current;
+    if (!force && v.status === "ok" && Date.now() - v.checkedAt < REVALIDATE_TTL_MS) return null;
     setValidation({ status: "checking", checkedAt: v.checkedAt });
-    try {
-      const { items: fresh, complete } = await fetchCatalog({ max: 2000 });
-      dispatch({ type: "SYNC", products: fresh, authoritative: complete });
-      setValidation({ status: "ok", checkedAt: Date.now() });
-    } catch {
-      setValidation({ status: "error", checkedAt: Date.now() });
-    }
+    inflight.current = (async () => {
+      try {
+        const ids = [...new Set(itemsRef.current.map((it) => it.id))];
+        const { items: fresh } = await fetchStock(ids);
+        dispatch({ type: "SYNC", products: fresh, authoritative: true });
+        const res = { status: "ok", checkedAt: Date.now() };
+        setValidation(res);
+        return res;
+      } catch {
+        const res = { status: "error", checkedAt: Date.now() };
+        setValidation(res);
+        return res;
+      } finally {
+        inflight.current = null;
+      }
+    })();
+    return inflight.current;
   }, []);
 
-  const openCart = useCallback(() => setIsOpen(true), []);
+  // Un cambio de cantidades no invalida la verificación; agregar productos nuevos sí.
+  const idsSig = useMemo(() => [...new Set(items.map((it) => it.id))].sort((a, b) => a - b).join(","), [items]);
+  const prevSig = useRef(idsSig);
+  useEffect(() => {
+    if (prevSig.current === idsSig) return;
+    const added = idsSig.split(",").some((id) => id && !prevSig.current.split(",").includes(id));
+    prevSig.current = idsSig;
+    if (added && validationRef.current.status === "ok") setValidation({ status: "idle", checkedAt: 0 });
+  }, [idsSig]);
+
+  const openCart = useCallback(() => { rememberOpener(); setIsOpen(true); }, []);
   const closeCart = useCallback(() => setIsOpen(false), []);
 
   const totals = useMemo(() => cartTotals(items), [items]);
-  const qtyById = useMemo(() => new Map(items.map((it) => [it.id, it.qty])), [items]);
+  const qtyById = useMemo(() => {
+    const m = new Map();
+    for (const it of items) m.set(it.id, (m.get(it.id) || 0) + it.qty);
+    return m;
+  }, [items]);
 
   const value = useMemo(() => ({
     items, totals, qtyById, isOpen, toast, validation,

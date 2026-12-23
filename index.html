@@ -1,16 +1,49 @@
 <!doctype html>
-<html lang="es">
+<html lang="es-PE">
   <head>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Catálogo | La Tiendita de Cris</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>La Tiendita de Cris | Catálogo de productos</title>
+    <meta name="description" content="Catálogo de La Tiendita de Cris: cuidado personal, ropa y accesorios, hogar, juguetes, electrodomésticos y tecnología. Arma tu carrito y envía tu pedido por WhatsApp." />
+    <meta name="theme-color" content="#0F2340" />
+    <link rel="canonical" href="https://www.tienditadecris.pe/" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="es_PE" />
+    <meta property="og:site_name" content="La Tiendita de Cris" />
+    <meta property="og:title" content="La Tiendita de Cris | Catálogo de productos" />
+    <meta property="og:description" content="Productos útiles, prácticos y divertidos para tu día a día. Arma tu carrito y envía tu pedido por WhatsApp." />
+    <meta property="og:url" content="https://www.tienditadecris.pe/" />
+    <meta property="og:image" content="https://www.tienditadecris.pe/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://la-tiendita-de-cris.odoo.com" crossorigin />
+    <link rel="preload" href="/api/catalog" as="fetch" crossorigin="anonymous" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Store",
+        "name": "La Tiendita de Cris",
+        "url": "https://www.tienditadecris.pe/",
+        "description": "Productos útiles, prácticos y divertidos para tu día a día.",
+        "telephone": "+51988694721",
+        "currenciesAccepted": "PEN",
+        "sameAs": ["https://la-tiendita-de-cris.odoo.com/shop"]
+      }
+    </script>
+    <style>
+      body{margin:0;background:#F7F6F3;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+      #boot{max-width:1240px;margin:0 auto;padding:0 16px}
+      #boot .h{height:64px;border-bottom:1px solid #E6E3DD;background:#fff;margin:0 -9999px;padding:0 9999px}
+      #boot .b{height:184px;border-radius:16px;background:#0F2340;margin-top:68px}
+      @media (max-width:767px){#boot .h{height:112px}#boot .b{height:72px;margin-top:68px}}
+    </style>
   </head>
-  <body class="bg-slate-50">
-    <div id="root"></div>
+  <body>
+    <div id="root"><div id="boot" aria-hidden="true"><div class="h"></div><div class="b"></div></div></div>
+    <noscript>Para ver el catálogo necesitas activar JavaScript. También puedes visitar https://la-tiendita-de-cris.odoo.com/shop o escribirnos por WhatsApp al +51 988 694 721.</noscript>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
