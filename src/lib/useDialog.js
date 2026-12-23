@@ -1,4 +1,11 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
+
+// Elemento que abrió el próximo diálogo, recordado en el momento de activarlo (clic o Enter).
+// Si se tomara al montar el diálogo, una tecla pulsada mientras se carga podría haber movido el foco.
+let pendingOpener = null;
+export function rememberOpener(el = typeof document !== "undefined" ? document.activeElement : null) {
+  pendingOpener = el && el !== document.body ? el : null;
+}
 
 let lockCount = 0;
 // Mientras haya un diálogo abierto, el contenido de fondo queda inerte (ni foco ni lector de pantalla).
@@ -28,9 +35,12 @@ export function useDialog(active, onClose) {
   const onCloseRef = useRef(onClose);
   useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
 
-  useEffect(() => {
+  // useLayoutEffect: el foco entra al diálogo y el fondo queda inerte antes de pintar, sin
+  // ventana en la que el teclado siga actuando sobre la página de fondo.
+  useLayoutEffect(() => {
     if (!active) return;
-    const opener = document.activeElement;
+    const opener = pendingOpener && document.contains(pendingOpener) ? pendingOpener : document.activeElement;
+    pendingOpener = null;
     lockScroll();
 
     const node = ref.current;
@@ -66,7 +76,14 @@ export function useDialog(active, onClose) {
       document.removeEventListener("keydown", onKey);
       unlockScroll();
       if (opener && typeof opener.focus === "function" && document.contains(opener)) {
-        opener.focus({ preventScroll: true });
+        const restore = () => { if (document.contains(opener) && document.activeElement !== opener) opener.focus({ preventScroll: true }); };
+        restore();
+        // WebKit aplica la retirada de «inert» en el siguiente fotograma: si el foco no llegó al
+        // elemento que abrió el diálogo (o el navegador lo movió a otro), se devuelve entonces.
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          const a = document.activeElement;
+          if (!a || a === document.body || !a.closest("[data-ltc-dialog]")) restore();
+        }));
       }
     };
   }, [active]);

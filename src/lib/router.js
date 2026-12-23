@@ -85,7 +85,10 @@ export function closeProduct() {
   else navigate({ product: 0 }, { replace: true, scroll: false });
 }
 
+import { rememberOpener } from "./useDialog.js";
+
 export function openProduct(id) {
+  rememberOpener();
   const url = `${window.location.pathname}${buildSearch({ ...snapshot(), product: id })}`;
   window.history.pushState({ ltc: 1, ltcProductFrom: 1 }, "", url);
   emit();

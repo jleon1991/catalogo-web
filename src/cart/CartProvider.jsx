@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { CartContext } from "./cartContext";
+import { rememberOpener } from "../lib/useDialog";
 import {
   CART_STORAGE_KEY,
   cartReducer,
@@ -150,7 +151,7 @@ export default function CartProvider({ children }) {
     if (added && validationRef.current.status === "ok") setValidation({ status: "idle", checkedAt: 0 });
   }, [idsSig]);
 
-  const openCart = useCallback(() => setIsOpen(true), []);
+  const openCart = useCallback(() => { rememberOpener(); setIsOpen(true); }, []);
   const closeCart = useCallback(() => setIsOpen(false), []);
 
   const totals = useMemo(() => cartTotals(items), [items]);
