@@ -8,7 +8,9 @@
 import { readKw, odooConfig } from "./odoo.js";
 
 export const CATALOG_TTL_S = 60;     // vigencia en el CDN
-export const CATALOG_SWR_S = 60;     // margen máximo sirviendo la versión anterior mientras se renueva
+export const CATALOG_SWR_S = 600;    // hasta 10 min sirviendo la última copia válida mientras se renueva en segundo plano
+// Antigüedad máxima prevista de lo que ve el cliente: TTL + SWR = 11 min (el navegador aplica el mismo límite).
+export const CATALOG_MAX_AGE_S = CATALOG_TTL_S + CATALOG_SWR_S;
 export const MAX_ORDER_QTY = 99;
 
 export const STATE = {
@@ -123,7 +125,9 @@ export function buildCatalogPayload({ templates, variants, categories, odooOrigi
   return {
     v: 2,
     generatedAt: now.toISOString(),
+    syncedAt: now.toISOString(), // última sincronización correcta con Odoo (base de la antigüedad del catálogo)
     ttl: CATALOG_TTL_S,
+    maxAge: CATALOG_MAX_AGE_S,
     img: `${odooOrigin}/web/image`,
     total: items.length,
     categories: cats,
