@@ -9,7 +9,7 @@
 import crypto from "node:crypto";
 import { readCatalogChecked } from "./_lib/catalog.js";
 import { syncCatalog } from "./_lib/snapshot.js";
-import { blobConfigured, createBlobStore, blobKeys } from "./_lib/blobstore.js";
+import { blobConfigured, createBlobStore, blobKeys, blobAuthKind } from "./_lib/blobstore.js";
 import { logError } from "./_lib/safe.js";
 
 export function authorized(header, secret) {
@@ -30,7 +30,7 @@ export function createSyncHandler({ store, keys, readOdoo, secret }) {
       const out = { result: r.result };
       if (r.count != null) out.count = r.count;
       if (r.syncedAt) out.syncedAt = r.syncedAt;
-      console.log(`[sync-catalog] ${JSON.stringify({ ...out, odooMs: r.odooMs, recovered: r.recovered || undefined, problems: r.problems })}`);
+      console.log(`[sync-catalog] ${JSON.stringify({ ...out, odooMs: r.odooMs, recovered: r.recovered || undefined, problems: r.problems, auth: blobAuthKind(), env: process.env.VERCEL_ENV })}`);
       const failed = ["error-odoo", "rejected-incomplete", "error-store"].includes(r.result);
       return res.status(failed ? 502 : 200).json(out);
     } catch (err) {

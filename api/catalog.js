@@ -13,7 +13,7 @@
 import { waitUntil } from "@vercel/functions";
 import { loadCatalog, readCatalogChecked, CATALOG_TTL_S, CATALOG_SWR_S, CATALOG_MAX_AGE_S } from "./_lib/catalog.js";
 import { syncCatalog, decodeSnapshot, availabilityFor, REFRESH_AFTER_MS, REFERENCE_MAX_MS, MAX_AGE_MS } from "./_lib/snapshot.js";
-import { blobConfigured, createBlobStore, blobKeys } from "./_lib/blobstore.js";
+import { blobConfigured, createBlobStore, blobKeys, blobAuthKind } from "./_lib/blobstore.js";
 import { sendError, logError } from "./_lib/safe.js";
 
 const MEMO_MS = 15_000;            // memoria por instancia: limita lecturas al almacén
@@ -23,7 +23,7 @@ const BOOTSTRAP_WAIT_MS = 20_000;
 // Registro de cada sincronización (sin datos internos): disparador, resultado, recuento y tiempo en Odoo.
 function logSync(trigger, r) {
   if (r.result === "skipped-locked" || r.result === "skipped-recent") return;
-  console.log(`[catalog-sync] ${JSON.stringify({ trigger, result: r.result, count: r.count, odooMs: r.odooMs, recovered: r.recovered || undefined, problems: r.problems })}`);
+  console.log(`[catalog-sync] ${JSON.stringify({ trigger, result: r.result, count: r.count, odooMs: r.odooMs, recovered: r.recovered || undefined, problems: r.problems, auth: blobAuthKind(), env: process.env.VERCEL_ENV })}`);
 }
 
 export function createCatalogHandler({ store, keys, readOdoo, legacy, now = Date.now, defer = waitUntil }) {

@@ -3,6 +3,7 @@
 // en las funciones de Vercel. No se usa ni se expone ningún token en el navegador ni en el código.
 // Cada entorno usa su propio almacén y además su propio prefijo (preview/, production/, development/).
 import { get, put, del, BlobPreconditionFailedError } from "@vercel/blob";
+import { getVercelOidcTokenSync } from "@vercel/functions/oidc";
 import { PreconditionFailed, keysFor } from "./snapshot.js";
 
 // Solo OIDC: el almacén se identifica con BLOB_STORE_ID y el SDK se autentica con el token OIDC
@@ -18,6 +19,13 @@ export function envPrefix(env = process.env) {
 
 // Lecturas: 4 s (la visita recurre a la lectura directa si el almacén no responde a tiempo).
 // Escrituras: 10 s (solo la sincronización escribe; no afecta a la navegación).
+// Método de autenticación que usará el SDK (mismo orden: OIDC disponible → OIDC; si no, token estático).
+// Solo devuelve el tipo ("oidc" | "token" | "none"), nunca valores. Sirve de evidencia en los registros.
+export function blobAuthKind(env = process.env) {
+  try { if (getVercelOidcTokenSync()) return "oidc"; } catch { /* sin token OIDC en este contexto */ }
+  return env.BLOB_READ_WRITE_TOKEN ? "token" : "none";
+}
+
 export const strongEtag = (e) => (typeof e === "string" ? e.replace(/^W\//, "") : e);
 
 const READ_TIMEOUT_MS = 4_000, WRITE_TIMEOUT_MS = 10_000;
