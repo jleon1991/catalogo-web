@@ -181,3 +181,20 @@ export async function loadCatalog() {
   const noImageIds = ids.length ? await readKw("product.template", "search", [[["id", "in", ids], ["image_1920", "=", false]]]) : [];
   return buildCatalogPayload({ templates, variants, categories, odooOrigin: new URL(cfg.url).origin, descIds, noImageIds, websiteIds });
 }
+
+/**
+ * Lectura completa para el catálogo persistente, con controles de completitud (solo lectura:
+ * search_count, search_read, search). El recuento de control permite distinguir un catálogo
+ * legítimamente vacío de una respuesta vacía o cortada por un fallo.
+ */
+export async function readCatalogChecked() {
+  const expectedTemplates = await readKw("product.template", "search_count", [[["website_published", "=", true], ["sale_ok", "=", true]]]);
+  const { cfg, websiteIds, templates, variants } = await readCatalogSource();
+  const categories = await readKw("product.public.category", "search_read", [[]], { fields: ["name", "sequence"], order: "sequence asc, name asc" });
+  const ids = templates.map((t) => t.id);
+  const descIds = ids.length ? await readKw("product.template", "search", [[["id", "in", ids], ["description_ecommerce", "!=", false]]]) : [];
+  const noImageIds = ids.length ? await readKw("product.template", "search", [[["id", "in", ids], ["image_1920", "=", false]]]) : [];
+  const withVariants = new Set((variants || []).map((v) => (Array.isArray(v.product_tmpl_id) ? v.product_tmpl_id[0] : v.product_tmpl_id)));
+  const payload = buildCatalogPayload({ templates, variants, categories, odooOrigin: new URL(cfg.url).origin, descIds, noImageIds, websiteIds });
+  return { payload, expectedTemplates, templatesRead: templates.length, templatesWithoutVariants: ids.filter((id) => !withVariants.has(id)).length, categoriesRead: Array.isArray(categories) };
+}

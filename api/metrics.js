@@ -21,7 +21,8 @@ export default async function handler(req, res) {
     ttfb: num(b.ttfb), fcp: num(b.fcp), lcp: num(b.lcp), products: num(b.products),
     catalogMs: num(b.catalogMs), catalogTtfb: num(b.catalogTtfb),
     cache: pick(b.cache, ["HIT", "MISS", "STALE", "PRERENDER", "REVALIDATED", "BYPASS"]),
-    ageS: num(b.ageS, 86_400), status: pick(b.status, ["ready", "stale", "expired", "error", "loading"]),
+    ageS: num(b.ageS, 86_400), status: pick(b.status, ["ready", "stale", "reference", "expired", "error", "loading"]),
+    src: pick(b.src, ["snapshot", "odoo"]),
   };
   console.log(`[metrics] ${JSON.stringify(out)}`);
   return res.status(204).end();

@@ -1,7 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
-    "api/image-hints.js": { "maxDuration": 60 }
+    "api/image-hints.js": { "maxDuration": 60 },
+    "api/catalog.js": { "maxDuration": 60 },
+    "api/sync-catalog.js": { "maxDuration": 60 }
   },
   "headers": [
     {
