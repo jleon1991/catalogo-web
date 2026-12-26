@@ -5,6 +5,7 @@ import { filterProducts } from "../lib/search";
 import { formatPrice, formatSyncTime, imgBase } from "../lib/storeData";
 import { BRAND, waLink } from "../lib/brand";
 import { BrandMark } from "./Icons";
+import { priceInfo, untilText } from "../lib/pricing";
 import { useReferenceMode } from "../lib/referenceMode";
 
 function waitForImages(timeoutMs = 12000) {
@@ -75,7 +76,9 @@ export default function PrintView({ catalog }) {
                 <div className="card-body">
                   <span className="card-name" style={{ minHeight: 0 }}>{p.name}</span>
                   <span className="card-cat">Código #{p.id}</span>
-                  <span className="card-price">{formatPrice(p.price)}</span>
+                  {(() => { const pi = priceInfo(p); return pi.promo
+                    ? <span className="card-price card-price--promo"><span className="price-now">{formatPrice(pi.price)}</span> <s className="price-was">{formatPrice(pi.regular)}</s><small className="promo-meta">{untilText(pi.until)}</small></span>
+                    : <span className="card-price">{formatPrice(pi.price)}</span>; })()}
                   <a className="print-wa" href={waLink(`Hola, ${BRAND.name}. Me interesa: ${p.name} (Código #${p.id}).`)}>Pedir por WhatsApp</a>
                 </div>
               </article>

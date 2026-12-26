@@ -1,5 +1,6 @@
 // Selecciones comerciales a partir de datos reales de Odoo (sin popularidad ni precios rebajados inventados).
 import { sortProducts } from "./search.js";
+import { effectivePriceOf, formatSoles, priceInfo } from "./pricing.js";
 
 export const NEW_DAYS = 30;          // "Nuevo": alta en Odoo en los últimos 30 días
 export const HOME_LIMIT = 10;
@@ -24,7 +25,7 @@ export function isNew(p, generatedAt) {
 
 /** Ideas para regalo: selección estable repartida entre categorías (desde S/ 30), sin aleatoriedad. */
 export function giftSelection(items, categories) {
-  const byNewest = sortProducts(items.filter((p) => p.price >= GIFT_MIN_PRICE), "newest");
+  const byNewest = sortProducts(items.filter((p) => effectivePriceOf(p) >= GIFT_MIN_PRICE), "newest");
   const pools = categories.filter((c) => c.count > 0).map((c) => byNewest.filter((p) => p.cat === c.id));
   const out = [];
   for (let i = 0; out.length < byNewest.length && i < byNewest.length; i++) {
@@ -48,19 +49,19 @@ export function sectionItems(section, data) {
     case "novedades": return sortProducts(items, "newest");
     case "destacados": return sortProducts(items, "featured");
     case "regalo": return giftSelection(items, data.categories);
-    case "hasta50": return sortProducts(items.filter((p) => p.price <= BUDGET_MAX), "featured");
+    case "hasta50": return sortProducts(items.filter((p) => effectivePriceOf(p) <= BUDGET_MAX), "featured");
     default: return items;
   }
 }
 
 export function formatPrice(n) {
-  const v = Number(n);
-  return `S/ ${(Number.isFinite(v) ? v : 0).toFixed(2)}`;
+  return formatSoles(n);
 }
 
 /** Producto del catálogo → línea de carrito (formato compatible con v1.1). */
 export function toCartProduct(p, data, category, variant = null) {
-  const out = { id: p.id, name: p.name, list_price: p.price, image: `${imgBase(data, p.id)}_256?unique=${p.v}`, categ: category?.name || "" };
+  // Precio efectivo (promoción vigente incluida): el mismo que confirma /api/stock y cobra Odoo.
+  const out = { id: p.id, name: p.name, list_price: priceInfo(p).price, image: `${imgBase(data, p.id)}_256?unique=${p.v}`, categ: category?.name || "" };
   if (variant) { out.variantId = variant.id; out.variantLabel = variant.label; }
   return out;
 }

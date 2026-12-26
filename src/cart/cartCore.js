@@ -1,5 +1,6 @@
 // Lógica pura del carrito (sin React): reducer, cálculos y mensaje de WhatsApp.
 import { buildWhatsAppUrl, cleanText, sanitizeWhatsAppText, waBold } from "../lib/whatsapp.js";
+import { formatSoles } from "../lib/pricing.js";
 
 export const CART_STORAGE_KEY = "ltc_cart_v1";
 export const MAX_QTY_PER_ITEM = 99;
@@ -15,7 +16,7 @@ export function toCents(value) {
 }
 
 export function formatCents(cents) {
-  return `S/ ${(cents / 100).toFixed(2)}`;
+  return formatSoles(cents / 100);
 }
 
 export function lineSubtotalCents(item) {
@@ -91,6 +92,9 @@ export function normalizeProduct(p) {
     categ: p.categ ? String(p.categ) : "",
     stock: getStockLimit(p),
   };
+  // Precio habitual cuando el precio vigente es promocional (lo informa /api/stock).
+  const regular = Number(p?.regular);
+  if (Number.isFinite(regular) && toCents(regular) > toCents(price)) out.regular = regular;
   if (Number.isInteger(vid) && vid > 0) {
     out.variantId = vid;
     out.variantLabel = String(p.variantLabel || "").slice(0, 60);
@@ -227,6 +231,7 @@ export function cartReducer(state, action) {
           image: p.image || it.image,
           categ: p.categ || it.categ,
           price: p.price,
+          regular: p.regular,
           stock,
           unavailable: !p.available || stock === 0,
           prevPrice: priceChanged ? (it.prevPrice ?? it.price) : it.prevPrice,
@@ -239,7 +244,7 @@ export function cartReducer(state, action) {
         updated.qty = Math.max(1, Math.min(it.qty, MAX_QTY_PER_ITEM));
         const same =
           updated.name === it.name && updated.image === it.image && updated.categ === it.categ &&
-          updated.price === it.price && updated.stock === it.stock &&
+          updated.price === it.price && updated.regular === it.regular && updated.stock === it.stock &&
           updated.unavailable === it.unavailable && updated.prevPrice === it.prevPrice &&
           updated.qty === it.qty;
         if (same) return it;
@@ -286,7 +291,7 @@ export function buildOrderMessage(items, { brandName = "La Tiendita de Cris" } =
     lines.push("");
     lines.push(waBold(`${i + 1}. ${cleanText(displayName(it))}`));
     lines.push(`Código: #${it.id}`);
-    lines.push(`Cantidad: ${it.qty} x ${formatCents(toCents(it.price))}`);
+    lines.push(`Cantidad: ${it.qty} x ${formatCents(toCents(it.price))}${it.regular ? ` (precio de liquidación; habitual ${formatCents(toCents(it.regular))})` : ""}`);
     lines.push(`Subtotal: ${formatCents(lineSubtotalCents(it))}`);
   });
   lines.push("");

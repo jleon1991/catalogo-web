@@ -1,9 +1,10 @@
 // GET /api/product?id=123 — detalle bajo demanda: descripción comercial (texto seguro),
 // galería y estado de disponibilidad (sin cantidades). Solo productos publicados.
 import { readKw } from "./_lib/odoo.js";
-import { readCatalogSource, classifyTemplate, imageVersion, STATE } from "./_lib/catalog.js";
+import { readCatalogSource, classifyTemplate, imageVersion, STATE, MAX_ORDER_QTY } from "./_lib/catalog.js";
 import { htmlToBlocks } from "./_lib/html.js";
 import { intParam, sendError } from "./_lib/safe.js";
+import { promoWindows } from "./_lib/pricing.js";
 
 export default async function handler(req, res) {
   // Id estricto: solo dígitos (sin signos, decimales ni notación científica).
@@ -12,7 +13,7 @@ export default async function handler(req, res) {
   if (id !== null && String(id) !== String(Number(raw))) { res.setHeader("Cache-Control", "no-store"); return res.status(400).json({ error: "Invalid id" }); }
   if (!id) { res.setHeader("Cache-Control", "no-store"); return res.status(400).json({ error: "Invalid id" }); }
   try {
-    const { websiteIds, templates, variants } = await readCatalogSource({ templateIds: [id] });
+    const { websiteIds, templates, variants, pricing } = await readCatalogSource({ templateIds: [id] });
     const t = templates[0];
     const c = t ? classifyTemplate(t, variants, { websiteIds }) : null;
     const visible = c && ![STATE.ARCHIVED, STATE.UNPUBLISHED, STATE.NOT_SALE, STATE.OTHER_SITE].includes(c.state);
@@ -28,6 +29,8 @@ export default async function handler(req, res) {
       gallery: (t.product_template_image_ids || []).slice(0, 8),
       description: htmlToBlocks(extra?.description_ecommerce || ""),
     };
+    const { windows } = promoWindows(t, variants, pricing?.rules);
+    if (windows.length) { body.pr = windows; body.st = available ? Math.min(c.sellable, MAX_ORDER_QTY) : 0; }
     if (t.default_code) body.code = String(t.default_code).trim();
     if (c.variants.length > 1) body.vars = c.variants.map((v) => ({ id: v.id, label: v.label, a: available && v.units > 0 ? 1 : 0 }));
     res.setHeader("Cache-Control", "public, max-age=0, s-maxage=60, stale-while-revalidate=60");

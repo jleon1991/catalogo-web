@@ -1,10 +1,12 @@
 // Cliente de las APIs del servidor usadas por el navegador.
+import { simulatedNow } from "./pricing.js";
 /** Verificación del carrito en el momento (precio, publicación y stock libre en Odoo). */
 export async function fetchStock(ids, { timeoutMs = 20000 } = {}) {
   const list = [...new Set(ids)].filter((n) => Number.isInteger(n) && n > 0);
   const out = [];
   for (let i = 0; i < list.length; i += 60) {
-    const url = `/api/stock?ids=${list.slice(i, i + 60).join(",")}`;
+    const sim = simulatedNow();
+    const url = `/api/stock?ids=${list.slice(i, i + 60).join(",")}${sim ? `&at=${encodeURIComponent(sim.toISOString())}` : ""}`;
     let r = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
     // Un reintento automático si Odoo estaba ocupado (respuesta 502/503/504).
     if ([502, 503, 504].includes(r.status)) {

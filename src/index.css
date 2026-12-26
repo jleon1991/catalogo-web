@@ -233,6 +233,18 @@ mark { background: transparent; color: inherit; font-weight: 800; }
 .badge { font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: var(--r-pill); line-height: 1.4; }
 .badge-new { background: var(--new-bg); color: var(--new-ink); }
 .badge-opt { background: var(--navy-50); color: var(--navy-800); }
+/* Promoción vigente (precio efectivo de la tarifa de Odoo) */
+.card-promo { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; z-index: 2; pointer-events: none; }
+.badge-promo { background: #B91C1C; color: #fff; letter-spacing: .4px; text-transform: uppercase; }
+.badge-off { background: #fff; color: #B91C1C; border: 1px solid #F3C4C4; }
+.card-price--promo { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; }
+.price-now { color: #B91C1C; }
+.price-was { font-size: .78em; font-weight: 600; color: var(--muted, #6B7280); text-decoration-thickness: 1.5px; }
+.promo-meta { flex-basis: 100%; font-size: 12px; font-weight: 600; color: var(--navy-700); letter-spacing: 0; margin-top: 2px; }
+.pd-promo { display: flex; flex-direction: column; gap: 6px; }
+.pd-promo-tags { display: flex; gap: 6px; }
+.pd-price--promo { color: #B91C1C; }
+.pd-promo-meta { font-size: 14px; font-weight: 600; color: var(--navy-700); }
 .card-body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 3px; flex: 1; }
 .card-cat { font-size: 12px; color: var(--ink-3); font-weight: 500; }
 .card-name { font-size: 14.5px; font-weight: 600; line-height: 1.35; color: var(--ink); text-decoration: none; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.7em; background: none; border: 0; padding: 0; text-align: left; }
