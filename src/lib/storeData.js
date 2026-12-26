@@ -62,6 +62,9 @@ export function formatPrice(n) {
 export function toCartProduct(p, data, category, variant = null) {
   // Precio efectivo (promoción vigente incluida): el mismo que confirma /api/stock y cobra Odoo.
   const out = { id: p.id, name: p.name, list_price: priceInfo(p).price, image: `${imgBase(data, p.id)}_256?unique=${p.v}`, categ: category?.name || "" };
+  // Productos en promoción: el catálogo informa sus unidades vendibles (`st`); el contador se
+  // detiene ahí desde el primer momento (luego /api/stock confirma el dato en vivo).
+  if (!variant && Number.isInteger(p.st) && p.st > 0) out.stock = p.st;
   if (variant) { out.variantId = variant.id; out.variantLabel = variant.label; }
   return out;
 }
