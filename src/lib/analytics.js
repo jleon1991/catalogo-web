@@ -7,12 +7,16 @@
 // - Respeta «Global Privacy Control» y «Do Not Track»: con cualquiera de ellos no se envía nada.
 // - Envío agrupado con sendBeacon (no bloquea la navegación): cada 10 s, a los 20 eventos y al
 //   ocultar o cerrar la página. Si falla, los eventos se pierden: es una estimación.
+// - Cada evento lleva un número de secuencia dentro de la visita (n) para descartar duplicados.
+// - Los lotes de prueba se marcan (x = 1): navegador automatizado, fechas simuladas o un dominio que
+//   no es el de la tienda (Preview, local). En producción el servidor no los guarda.
 
 const FLUSH_MS = 10_000;
 const FLUSH_AT = 20;
 const MAX_QUEUE = 200;
 
 let visit = null;
+let seqN = 0;
 let queue = [];
 let timer = null;
 let started = false;
@@ -26,6 +30,16 @@ function randomId() {
   return btoa(String.fromCharCode(...a)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+const STORE_HOST = /(^|\.)tienditadecris\.pe$/;
+export function isTestTraffic() {
+  try {
+    if (navigator.webdriver === true) return true;
+    if (!STORE_HOST.test(location.hostname)) return true;
+    if (/[?&]simular=/.test(location.search)) return true;
+    return !!sessionStorage.getItem("ltc_simular");
+  } catch { return true; }
+}
+
 export function analyticsEnabled() {
   if (typeof window === "undefined" || disabled) return false;
   if (navigator.globalPrivacyControl === true || navigator.doNotTrack === "1" || window.doNotTrack === "1") return false;
@@ -36,7 +50,7 @@ export function analyticsEnabled() {
 export function flush() {
   if (!queue.length || !visit) return;
   const e = queue.splice(0, 40);
-  const body = JSON.stringify({ v: 1, s: visit, e });
+  const body = JSON.stringify({ v: 2, s: visit, e, ...(isTestTraffic() ? { x: 1 } : {}) });
   let ok = false;
   try { ok = navigator.sendBeacon?.("/api/track", new Blob([body], { type: "text/plain" })) ?? false; } catch { ok = false; }
   if (!ok) { try { fetch("/api/track", { method: "POST", body, keepalive: true, credentials: "same-origin", headers: { "content-type": "text/plain" } }).catch(() => {}); } catch { /* sin red */ } }
@@ -45,7 +59,7 @@ export function flush() {
 
 export function track(t, data = {}) {
   if (!started || disabled) return;
-  queue.push({ t, ...data });
+  queue.push({ t, ...data, n: seqN++ });
   if (queue.length > MAX_QUEUE) queue.splice(0, queue.length - MAX_QUEUE);
   if (queue.length >= FLUSH_AT) flush();
   else if (!timer) timer = setTimeout(() => { timer = null; flush(); }, FLUSH_MS);
@@ -101,7 +115,7 @@ export function markCartSent() { cartState = { ...cartState, sentSinceChange: tr
 function beforeLeave() {
   if (leaveReported || !cartState.units || cartState.sentSinceChange) return;
   leaveReported = true;
-  track("salida_carrito", { n: cartState.units, m: cartState.totalCents });
+  track("salida_carrito", { un: cartState.units, m: cartState.totalCents });
 }
 
 /** Solo para pruebas. */

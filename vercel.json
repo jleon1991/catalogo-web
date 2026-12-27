@@ -1,12 +1,14 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "crons": [
-    { "path": "/api/sync-catalog", "schedule": "*/5 * * * *" }
+    { "path": "/api/sync-catalog", "schedule": "*/5 * * * *" },
+    { "path": "/api/analytics-retention", "schedule": "15 8 * * *" }
   ],
   "functions": {
     "api/image-hints.js": { "maxDuration": 60 },
     "api/catalog.js": { "maxDuration": 60 },
-    "api/sync-catalog.js": { "maxDuration": 60 }
+    "api/sync-catalog.js": { "maxDuration": 60 },
+    "api/analytics-retention.js": { "maxDuration": 60 }
   },
   "headers": [
     {

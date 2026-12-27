@@ -1,9 +1,12 @@
 // GET /api/analytics-report?desde=YYYY-MM-DD&hasta=YYYY-MM-DD — informe del panel privado.
 // Requiere token del administrador (o Preview abierto, ver security.js). Máximo 92 días.
 // Devuelve dos bloques que NUNCA se mezclan:
-//   intencion   → comportamiento en la web (visitas, carritos, clics a WhatsApp): no son ventas;
+//   web         → comportamiento anónimo en la tienda: tráfico (vistas de página; visitantes únicos
+//                 no medidos), eventos de carrito, intenciones de compra (clics a WhatsApp) y
+//                 estimaciones aproximadas (conversión, abandono). Nada de esto es venta.
 //   ventas_odoo → ventas confirmadas registradas en Odoo (todos los canales), solo lectura.
-import { authorizeAdmin } from "./_lib/analytics/security.js";
+// entorno indica de qué datos se trata: en Preview/desarrollo son DATOS DE PRUEBA.
+import { authorizeAdmin, adminMode, hostOf } from "./_lib/analytics/security.js";
 import { daySummary, daysBetween, getAnalyticsAdapter, stats } from "./_lib/analytics/store.js";
 import { mergeSummaries, buildReport, summarizeDay } from "./_lib/analytics/aggregate.js";
 import { limaDay } from "./_lib/analytics/schema.js";
@@ -28,11 +31,11 @@ async function catalogData() {
   return loadCatalog();
 }
 
-export default async function handler(req, res, { deps = {} } = {}) {
+export default async function handler(req, res, { deps = {}, env = process.env } = {}) {
   res.setHeader("Cache-Control", "private, no-store");
   res.setHeader("X-Robots-Tag", "noindex, nofollow");
   if (req.method !== "GET") { res.setHeader("Allow", "GET"); return res.status(405).json({ error: "Method not allowed" }); }
-  const denied = authorizeAdmin(req);
+  const denied = authorizeAdmin(req, env, deps.now || Date.now());
   if (denied) return res.status(denied.status).json({ error: denied.error });
 
   const now = deps.now || Date.now();
@@ -74,17 +77,21 @@ export default async function handler(req, res, { deps = {} } = {}) {
       ventas = { fuente: "odoo", error: "No se pudieron leer las ventas de Odoo en este momento" };
     }
 
+    const entorno = ["production", "preview", "development"].includes(env.VERCEL_ENV) ? env.VERCEL_ENV : "development";
     return res.status(200).json({
       rango: { desde, hasta, dias: days.length, zona: "America/Lima" },
       generado: new Date().toISOString(),
-      intencion: buildReport(total, { names, categories, promoIds }),
+      entorno: { nombre: entorno, datos: entorno === "production" ? "reales" : "prueba", acceso: adminMode(env, hostOf(req)) },
+      web: buildReport(total, { names, categories, promoIds }),
       ventas_odoo: ventas,
       campana_productos: [...promoIds].map((id) => ({ id, nombre: names.get(id) || `Producto #${id}` })),
       notas: [
-        "Intención de compra: comportamiento anónimo en la web. Un clic en «Enviar por WhatsApp» no es una venta.",
-        "Ventas confirmadas: registradas en Odoo (tienda física y pedidos), de todos los canales; no se atribuyen a la web.",
-        "El abandono es una estimación: visitas que agregaron productos y no pulsaron «Enviar por WhatsApp».",
-        "Las visitas no se identifican entre sí: un mismo cliente que vuelve otro día cuenta como otra visita.",
+        "Vistas de página: cargas de la tienda. Visitantes únicos: no se miden (sin cookies ni identificadores persistentes).",
+        "Eventos de carrito: acciones (agregar, quitar, abrir, salir con productos), no personas.",
+        "Intención de compra: clic en «Enviar por WhatsApp» con su importe potencial. No es una venta.",
+        "Conversión y abandono son estimaciones aproximadas por sesión, redondeadas; no son tasas exactas.",
+        "Ventas confirmadas: registradas en Odoo (todos los canales), sin duplicar comprobantes; no se atribuyen a la web.",
+        "Búsquedas: solo términos del vocabulario de la tienda; el resto se cuenta sin guardar el texto.",
       ],
       tecnico: { ms: Math.round(performance.now() - t0), instancia: { ...stats } },
     });

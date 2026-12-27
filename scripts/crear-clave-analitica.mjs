@@ -15,8 +15,10 @@ function ask(prompt) {
   });
 }
 
-const a = await ask("Clave del panel (mínimo 12 caracteres): ");
-if (a.length < 12) { console.error("La clave debe tener al menos 12 caracteres."); process.exit(1); }
+// Frase de paso larga: con 5 intentos fallidos por cliente cada 15 min y scrypt, adivinarla es inviable.
+const a = await ask("Frase de paso del panel (mínimo 16 caracteres, p. ej. 4 palabras): ");
+if (a.length < 16) { console.error("La frase debe tener al menos 16 caracteres."); process.exit(1); }
+if (new Set(a).size < 8 || /^(.)\1+$/.test(a)) { console.error("La frase es demasiado repetitiva."); process.exit(1); }
 const b = await ask("Repite la clave: ");
 if (a !== b) { console.error("Las claves no coinciden."); process.exit(1); }
 console.log("\nANALYTICS_ADMIN_HASH=" + hashPassphrase(a));

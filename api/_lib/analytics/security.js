@@ -6,13 +6,20 @@
 //
 // Panel (/api/analytics-report): clave del administrador verificada con scrypt contra el hash
 // ANALYTICS_ADMIN_HASH (el valor en claro no se guarda en ningún sitio) y token firmado (HMAC-SHA256)
-// con caducidad de 8 h. Sin hash configurado en producción, el panel queda CERRADO (503).
-// En Preview, ANALYTICS_PREVIEW_OPEN=1 permite abrir el panel sin clave porque el despliegue ya
-// exige iniciar sesión en Vercel; en producción esa variable se ignora siempre.
+// con caducidad absoluta de 4 h, ligado al entorno (un token de Preview no vale en producción) y
+// revocado al cambiar la clave. Sin hash configurado, el panel queda CERRADO (503).
+// Fuerza bruta: 5 fallos por cliente cada 15 min y 20 fallos en total por instancia cada 15 min
+// (bloqueo temporal de la instancia), retardo ante cada fallo y scrypt (cada intento es costoso).
+// Acceso sin clave: SOLO en Preview y solo si se cumplen todas las condiciones de previewOpenAllowed
+// (variable explícita, entorno preview/desarrollo, destino no productivo, rama distinta de main y
+// dominio que no es el de la tienda). En producción no existe ninguna vía sin clave.
 import crypto from "node:crypto";
 
 const SALT = crypto.randomBytes(16); // por instancia; no se persiste
-export const TOKEN_TTL_MS = 8 * 3600_000;
+export const TOKEN_TTL_MS = 4 * 3600_000;
+export const CLOCK_SKEW_MS = 60_000;
+// Dominios de la tienda en producción: en ellos el acceso sin clave es imposible.
+export const PRODUCTION_HOSTS = ["tienditadecris.pe", "www.tienditadecris.pe"];
 
 export function clientKey(req) {
   const xf = String(req.headers?.["x-forwarded-for"] || "").split(",")[0].trim();
@@ -33,6 +40,29 @@ export function sameOrigin(req) {
 
 const BOT_RE = /bot|crawl|spider|slurp|facebookexternalhit|whatsapp|telegram|preview|monitor|curl|wget|python-requests|axios|node-fetch|go-http/i;
 export const isBot = (req) => BOT_RE.test(String(req.headers?.["user-agent"] || ""));
+
+/** Control de fuerza bruta del inicio de sesión: solo cuentan los FALLOS. */
+export function loginGuard({ perClient = 5, global = 20, windowMs = 15 * 60_000 } = {}) {
+  const fails = new Map();
+  let g = { start: 0, n: 0 };
+  const cur = (key, now) => { const h = fails.get(key); return h && now - h.start < windowMs ? h : null; };
+  return {
+    blocked(key, now = Date.now()) {
+      if (now - g.start < windowMs && g.n >= global) return "global";
+      const h = cur(key, now);
+      return h && h.n >= perClient ? "cliente" : null;
+    },
+    fail(key, now = Date.now()) {
+      if (now - g.start >= windowMs) g = { start: now, n: 0 };
+      g.n++;
+      const h = cur(key, now) || { start: now, n: 0 };
+      h.n++; fails.set(key, h);
+      if (fails.size > 10_000) for (const [k, v] of fails) if (now - v.start >= windowMs) fails.delete(k);
+    },
+    success(key) { fails.delete(key); },
+    reset() { fails.clear(); g = { start: 0, n: 0 }; },
+  };
+}
 
 /** Límite de frecuencia en memoria (ventana deslizante simple por clave). */
 export function rateLimiter({ max, windowMs }) {
@@ -73,42 +103,56 @@ export function verifyPassphrase(pass, stored) {
   return got.length === h.hash.length && crypto.timingSafeEqual(got, h.hash);
 }
 
-const signingKey = (stored) => crypto.createHash("sha256").update(`ltc-analitica-sesion:${stored}`).digest();
+const envName = (env) => (["production", "preview", "development"].includes(env?.VERCEL_ENV) ? env.VERCEL_ENV : "development");
+// La clave de firma depende del hash (cambiar la clave revoca todas las sesiones) y del entorno.
+const signingKey = (stored, env) => crypto.createHash("sha256").update(`ltc-analitica-sesion:${envName(env)}:${stored}`).digest();
 
-export function issueToken(stored, now = Date.now()) {
-  const payload = Buffer.from(JSON.stringify({ iat: now, exp: now + TOKEN_TTL_MS, aud: "analitica" })).toString("base64url");
-  const sig = crypto.createHmac("sha256", signingKey(stored)).update(payload).digest("base64url");
+export function issueToken(stored, now = Date.now(), env = process.env) {
+  const payload = Buffer.from(JSON.stringify({ iat: now, exp: now + TOKEN_TTL_MS, aud: "analitica", env: envName(env) })).toString("base64url");
+  const sig = crypto.createHmac("sha256", signingKey(stored, env)).update(payload).digest("base64url");
   return { token: `${payload}.${sig}`, exp: now + TOKEN_TTL_MS };
 }
 
-export function verifyToken(token, stored, now = Date.now()) {
+export function verifyToken(token, stored, now = Date.now(), env = process.env) {
   if (!stored || typeof token !== "string" || token.length > 400) return false;
-  const [payload, sig] = token.split(".");
-  if (!payload || !sig) return false;
-  const want = crypto.createHmac("sha256", signingKey(stored)).update(payload).digest();
+  const [payload, sig, extra] = token.split(".");
+  if (!payload || !sig || extra !== undefined) return false;
+  const want = crypto.createHmac("sha256", signingKey(stored, env)).update(payload).digest();
   let got;
   try { got = Buffer.from(sig, "base64url"); } catch { return false; }
   if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) return false;
   try {
     const p = JSON.parse(Buffer.from(payload, "base64url").toString());
-    return p.aud === "analitica" && Number.isFinite(p.exp) && now < p.exp;
+    return p.aud === "analitica" && p.env === envName(env) && Number.isFinite(p.iat) && Number.isFinite(p.exp)
+      && p.iat <= now + CLOCK_SKEW_MS && p.exp - p.iat <= TOKEN_TTL_MS && now < p.exp;
   } catch { return false; }
 }
 
-/** Modo de acceso al panel en este entorno. */
-export function adminMode(env = process.env) {
-  if (env.VERCEL_ENV !== "production" && env.ANALYTICS_PREVIEW_OPEN === "1" && (env.VERCEL_ENV === "preview" || env.VERCEL_ENV === "development")) return "abierto-preview";
+export const hostOf = (req) => String(req?.headers?.["x-forwarded-host"] || req?.headers?.host || "").split(",")[0].trim().toLowerCase().replace(/:\d+$/, "");
+
+/** Acceso sin clave: todas las condiciones a la vez (defensa en profundidad). */
+export function previewOpenAllowed(env = process.env, host = "") {
+  return env.ANALYTICS_PREVIEW_OPEN === "1"
+    && (env.VERCEL_ENV === "preview" || env.VERCEL_ENV === "development")
+    && env.VERCEL_TARGET_ENV !== "production"
+    && env.VERCEL_GIT_COMMIT_REF !== "main"
+    && !PRODUCTION_HOSTS.includes(host);
+}
+
+/** Modo de acceso al panel en este entorno (y para este dominio). */
+export function adminMode(env = process.env, host = "") {
+  if (previewOpenAllowed(env, host)) return "abierto-preview";
   return parseHash(env.ANALYTICS_ADMIN_HASH) ? "clave" : "sin-configurar";
 }
 
 /** Autoriza una petición al panel. Devuelve null si procede o { status, error }. */
 export function authorizeAdmin(req, env = process.env, now = Date.now()) {
-  const mode = adminMode(env);
+  const mode = adminMode(env, hostOf(req));
   if (mode === "abierto-preview") return null;
   if (mode === "sin-configurar") return { status: 503, error: "Panel no configurado" };
   const auth = String(req.headers?.authorization || "");
   const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
-  return verifyToken(token, env.ANALYTICS_ADMIN_HASH, now) ? null : { status: 401, error: "No autorizado" };
+  return verifyToken(token, env.ANALYTICS_ADMIN_HASH, now, env) ? null : { status: 401, error: "No autorizado" };
 }
 
 export function readJsonBody(req, maxBytes) {

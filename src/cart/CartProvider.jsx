@@ -177,7 +177,7 @@ export default function CartProvider({ children }) {
     rememberOpener();
     setIsOpen(true);
     const { units, totalCents } = cartTotals(itemsRef.current);
-    track("abrir_carrito", { n: units, m: totalCents });
+    track("abrir_carrito", { un: units, m: totalCents });
   }, []);
   const closeCart = useCallback(() => setIsOpen(false), []);
 

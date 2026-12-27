@@ -5,10 +5,17 @@
 // - La visita se identifica con un valor aleatorio que el navegador crea en memoria al abrir la
 //   página (no se guarda en ningún almacenamiento): no permite reconocer a nadie entre visitas.
 // - Solo se aceptan tipos y campos conocidos, con valores acotados. Todo lo demás se descarta.
-// - Las búsquedas son texto libre: se normalizan y se descartan si podrían contener datos
-//   personales (correos, teléfonos, documentos, direcciones web).
+// - Búsquedas: NO se guarda texto libre. Solo se conserva un término normalizado si todas sus
+//   palabras están en el vocabulario de la tienda (vocabulary.js); el resto se cuenta de forma
+//   agregada como «fuera del vocabulario», sin ninguna palabra.
+// - Cada evento lleva un número de secuencia dentro de su visita (n): permite descartar duplicados
+//   al agregar (reintentos, entregas dobles) sin identificar a nadie.
+// - El navegador marca los lotes de prueba (x = 1: navegador automatizado, fechas simuladas o
+//   dominio que no es el de la tienda); en producción esos lotes no se guardan.
 
-export const SCHEMA_VERSION = 1;
+import { classifySearch } from "./vocabulary.js";
+
+export const SCHEMA_VERSION = 2;
 export const MAX_BODY_BYTES = 16_384;
 export const MAX_EVENTS_PER_BATCH = 40;
 export const MAX_CART_LINES = 60;
@@ -41,7 +48,7 @@ export function limaParts(ms) {
 export const limaDay = (ms) => limaParts(ms).day;
 
 /**
- * Normaliza una búsqueda. Devuelve { q, omitted }:
+ * (Solo se usa como primera barrera, antes del vocabulario.) Normaliza una búsqueda. Devuelve { q, omitted }:
  *  - q: texto normalizado (minúsculas, sin tildes, espacios simples, ≤ 40 caracteres), o null;
  *  - omitted: true si se descartó porque podría contener datos personales.
  */
@@ -68,11 +75,13 @@ function cartLines(raw) {
 }
 
 /** Valida un evento del navegador. Devuelve el registro depurado (sin visita ni hora) o null. */
-export function sanitizeEvent(e) {
+export function sanitizeEvent(e, { vocab = null } = {}) {
   if (!e || typeof e !== "object" || Array.isArray(e)) return null;
   const t = pick(e.t, EVENT_TYPES);
   if (!t) return null;
-  const r = { t };
+  const n = int(e.n, 0, 1_000_000);
+  if (n == null) return null; // sin número de secuencia no se puede deduplicar: se descarta
+  const r = { t, n };
   switch (t) {
     case "visita": {
       r.land = pick(e.land, LANDINGS) || "inicio";
@@ -95,10 +104,13 @@ export function sanitizeEvent(e) {
       return r;
     }
     case "busqueda": {
-      const { q, omitted } = sanitizeQuery(e.q);
-      if (!q && !omitted) return null;
-      r.q = q || null;
-      if (omitted) r.omit = 1;
+      // Primera barrera (correo, números largos, URL) y luego vocabulario cerrado. Sin vocabulario
+      // disponible (p. ej., el catálogo no se pudo leer) no se guarda ningún texto.
+      const { omitted } = sanitizeQuery(e.q);
+      const c = omitted ? { outside: true } : classifySearch(e.q, vocab);
+      if (typeof e.q !== "string" || !e.q.trim()) return null;
+      if (c.term) r.q = c.term;
+      else r.fv = 1;
       r.r = int(e.r, 0, 100_000) ?? 0;
       return r;
     }
@@ -120,14 +132,14 @@ export function sanitizeEvent(e) {
     }
     case "abrir_carrito":
     case "salida_carrito":
-      r.n = int(e.n, 0, 10_000) ?? 0;
+      r.un = int(e.un, 0, 10_000) ?? 0; // unidades en el carrito
       r.m = int(e.m, 0, 100_000_000) ?? 0;
       return r;
     case "whatsapp": {
       r.i = cartLines(e.i);
       if (!r.i.length) return null;
       // Importes recalculados en el servidor a partir de las líneas (no se confía en los totales).
-      r.n = r.i.reduce((a, l) => a + l[1], 0);
+      r.un = r.i.reduce((a, l) => a + l[1], 0); // unidades
       r.m = r.i.reduce((a, l) => a + l[1] * l[2], 0);
       r.mp = r.i.reduce((a, l) => a + (l[3] ? l[1] * l[2] : 0), 0);
       return r;
@@ -145,9 +157,10 @@ export const validVisit = (s) => typeof s === "string" && /^[A-Za-z0-9_-]{16,32}
 
 /**
  * Valida un lote completo. Devuelve { records, rejected } o { error }.
- * Cada registro lleva: d (día de Lima), h (hora), s (visita), t (tipo) y sus campos.
+ * Cada registro lleva: d (día de Lima), h (hora), s (visita), n (secuencia), t (tipo) y sus campos.
+ * test = true si el navegador marcó el lote como prueba (x = 1).
  */
-export function parseBatch(body, now = Date.now()) {
+export function parseBatch(body, now = Date.now(), { vocab = null } = {}) {
   let b = body;
   if (typeof b === "string") {
     if (b.length > MAX_BODY_BYTES) return { error: "too_large" };
@@ -160,9 +173,9 @@ export function parseBatch(body, now = Date.now()) {
   const records = [];
   let rejected = 0;
   for (const raw of b.e) {
-    const r = sanitizeEvent(raw);
+    const r = sanitizeEvent(raw, { vocab });
     if (!r) { rejected++; continue; }
     records.push({ d: day, h: hour, s: b.s, ...r });
   }
-  return { records, rejected };
+  return { records, rejected, test: b.x === 1 };
 }
