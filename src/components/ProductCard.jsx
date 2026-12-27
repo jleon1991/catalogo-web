@@ -8,6 +8,8 @@ import { maxQtyFor } from "../cart/cartCore";
 import { openProduct, href } from "../lib/router";
 import { formatPrice, imgBase, toCartProduct } from "../lib/storeData";
 import { useReferenceMode } from "../lib/referenceMode";
+import { priceInfo, stockText, untilText } from "../lib/pricing";
+import { useCatalog } from "../lib/catalogStore";
 
 function CardAction({ p, data, category }) {
   const { addItem, items, increment, decrement, removeItem } = useCart();
@@ -53,11 +55,19 @@ function CardAction({ p, data, category }) {
 
 function ProductCard({ p, data, category, isNew = false, priority = false, sizes }) {
   const reference = useReferenceMode();
+  const label = useCatalog().data?.promo?.label || "Oferta";
+  const pi = priceInfo(p);
   return (
     <article className="card" data-product-id={p.id} aria-labelledby={`pn-${p.id}`}>
       <div className="card-media">
         <ProductImage base={imgBase(data, p.id)} version={p.v} id={p.id} alt={p.name} priority={priority} noImage={!!p.ni} sizes={sizes} />
       </div>
+      {pi.promo && (
+        <div className="card-promo" data-testid="card-promo">
+          <span className="badge badge-promo">{label}</span>
+          <span className="badge badge-off">-{pi.discountPct} %</span>
+        </div>
+      )}
       {(isNew || p.vars) && (
         <div className="card-badges">
           {isNew && <span className="badge badge-new">Nuevo</span>}
@@ -76,7 +86,18 @@ function ProductCard({ p, data, category, isNew = false, priority = false, sizes
         >
           {p.name}
         </a>
-        <span className="card-price" data-testid="card-price">{formatPrice(p.price)}{reference && <small className="price-ref"> referencial</small>}</span>
+        {pi.promo ? (
+          <span className="card-price card-price--promo" data-testid="card-price">
+            <span className="price-now">{formatPrice(pi.price)}</span>{" "}
+            <s className="price-was" data-testid="card-regular" aria-label={`Precio habitual ${formatPrice(pi.regular)}`}>{formatPrice(pi.regular)}</s>
+            {reference && <small className="price-ref"> referencial</small>}
+            <small className="promo-meta" data-testid="card-promo-meta">
+              {untilText(pi.until)}{p.st ? ` · ${stockText(p.st)}` : ""}
+            </small>
+          </span>
+        ) : (
+          <span className="card-price" data-testid="card-price">{formatPrice(pi.price)}{reference && <small className="price-ref"> referencial</small>}</span>
+        )}
         <div className="card-action">
           <CardAction p={p} data={data} category={category} />
         </div>

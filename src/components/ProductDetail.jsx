@@ -12,6 +12,7 @@ import { fetchStock } from "../lib/api";
 import { BRAND, waLink } from "../lib/brand";
 import { MAX_QTY_PER_ITEM, SEND_FRESHNESS_MS, lineKey } from "../cart/cartCore";
 import { useReferenceMode } from "../lib/referenceMode";
+import { formatSoles, priceInfo, stockText, untilText } from "../lib/pricing";
 
 const detailCache = new Map();
 
@@ -149,7 +150,11 @@ export default function ProductDetail({ id, catalog }) {
 
   const variant = vars ? vars.find((v) => v.id === variantId) || null : null;
   const live = det.status === "ok" ? det.data : null;
-  const price = live?.price ?? p?.price;
+  // Precio efectivo: habitual + ventanas promocionales del detalle (o del catálogo) evaluadas ahora.
+  const pi = priceInfo({ price: live?.price ?? p?.price, pr: live?.pr ?? p?.pr });
+  const price = pi.price;
+  const promoUnits = live?.st ?? p?.st;
+  const promoLabel = catalog?.data?.promo?.label || "Oferta";
   const unavailable = det.status === "notfound" || (live && !live.available) || (vars && !vars.some((v) => v.a));
   const lineInCart = p ? items.find((it) => lineKey(it) === lineKey({ id: p.id, variantId: variant?.id })) : null;
 
@@ -171,13 +176,13 @@ export default function ProductDetail({ id, catalog }) {
       const units = !it || !it.available ? 0 : variant && Array.isArray(it.vars) ? (it.vars.find((v) => v.id === variant.id)?.stock ?? 0) : it.stock;
       if (units < 1) return setConsult({ status: "unavailable", key });
       if (units < qty) return setConsult({ status: "over", key, units });
-      setConsult({ status: "ok", key, at: Date.now(), price: it.price, prevPrice: it.price !== price ? price : null });
+      setConsult({ status: "ok", key, at: Date.now(), price: it.price, regular: it.regular ?? null, prevPrice: it.price !== price ? price : null });
     } catch {
       setConsult({ status: "error", key });
     }
   };
   const buyNowText = p && consultOk
-    ? `Hola, ${BRAND.name}. Me interesa este producto:\n\n*${name}${variant ? ` (${variant.label})` : ""}*\nCódigo: #${p.id}\nCantidad: ${qty}\nPrecio: ${formatPrice(consult.price)}\n\nEs una consulta, no una reserva. ¿Me confirman la disponibilidad? ¡Gracias!`
+    ? `Hola, ${BRAND.name}. Me interesa este producto:\n\n*${name}${variant ? ` (${variant.label})` : ""}*\nCódigo: #${p.id}\nCantidad: ${qty}\nPrecio: ${formatPrice(consult.price)}${consult.regular ? ` (precio de liquidación; habitual ${formatPrice(consult.regular)})` : ""}\n\nEs una consulta, no una reserva. ¿Me confirman la disponibilidad? ¡Gracias!`
     : "";
 
   const add = () => {
@@ -215,7 +220,20 @@ export default function ProductDetail({ id, catalog }) {
             <div className="pd-info">
               {category && <span className="pd-cat">{category.name}</span>}
               <h2 id="pd-title" className="pd-title">{name}</h2>
-              <div className="pd-price" data-testid="pd-price">{formatPrice(price)}{reference && <small className="price-ref"> precio referencial</small>}</div>
+              {pi.promo ? (
+                <div className="pd-promo" data-testid="pd-promo">
+                  <div className="pd-promo-tags"><span className="badge badge-promo">{promoLabel}</span><span className="badge badge-off">-{pi.discountPct} %</span></div>
+                  <div className="pd-price pd-price--promo" data-testid="pd-price">
+                    {formatPrice(price)} <s className="price-was" data-testid="pd-regular">{formatPrice(pi.regular)}</s>
+                    {reference && <small className="price-ref"> precio referencial</small>}
+                  </div>
+                  <div className="pd-promo-meta" data-testid="pd-promo-meta">
+                    Ahorras {formatSoles(pi.savings)} · {untilText(pi.until)}{promoUnits ? ` · ${stockText(promoUnits)}` : ""}
+                  </div>
+                </div>
+              ) : (
+                <div className="pd-price" data-testid="pd-price">{formatPrice(price)}{reference && <small className="price-ref"> precio referencial</small>}</div>
+              )}
               <div className="pd-meta">Código #{p.id}{live?.code ? ` · Ref. ${live.code}` : ""}</div>
               {unavailable ? (
                 <span className="pd-avail is-out" data-testid="modal-stock">Agotado por ahora</span>

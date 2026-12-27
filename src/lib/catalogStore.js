@@ -15,6 +15,7 @@
 //   siempre se validan en vivo (/api/stock) y se bloquean si no se puede validar.
 import { useSyncExternalStore } from "react";
 import { buildIndex } from "./search.js";
+import { setSimulationAllowed } from "./pricing.js";
 
 export const REFRESH_MS = 60_000;
 export const MAX_DATA_AGE_MS = 11 * 60_000;
@@ -107,6 +108,7 @@ export async function loadCatalog({ fetchImpl = globalThis.fetch, retryDelayMs =
         res = await fetchCatalogOnce(fetchImpl, FIRST_TIMEOUT_MS);
       }
       const { r, data } = res;
+      setSimulationAllowed(!!data.promo?.sim);
       const syncedAt = data.syncedAt || data.generatedAt;
       const h = (k) => (r.headers && typeof r.headers.get === "function" ? r.headers.get(k) : null);
       const ageBase = ageAtReceipt({ syncedAt, dateHeader: h("date"), ageHeader: h("age") });

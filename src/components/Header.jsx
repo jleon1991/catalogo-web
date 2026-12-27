@@ -7,6 +7,7 @@ import { useCatalog } from "../lib/catalogStore";
 import { filterProducts, tokenize } from "../lib/search";
 import { navigate, openProduct, useRoute, href } from "../lib/router";
 import { formatPrice, imgBase } from "../lib/storeData";
+import { effectivePriceOf } from "../lib/pricing";
 import { BRAND, waLink } from "../lib/brand";
 
 const MAX_SUGGEST = 6;
@@ -145,7 +146,7 @@ export function SearchBox({ autoFocusOnSlash = false }) {
                   <span className="suggest-thumb"><ProductImage base={imgBase(cat.data, p.id)} version={p.v} id={p.id} variant="thumb" sizes="44px" maxSize={256} /></span>
                   <span>
                     <span className="suggest-name"><Highlight text={p.name} tokens={tokens} /></span>
-                    <span className="suggest-meta">{formatPrice(p.price)} · {cat.categoriesById.get(p.cat)?.name || "Producto"}</span>
+                    <span className="suggest-meta">{formatPrice(effectivePriceOf(p))} · {cat.categoriesById.get(p.cat)?.name || "Producto"}</span>
                   </span>
                 </a>
               </li>

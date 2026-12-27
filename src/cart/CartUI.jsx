@@ -101,6 +101,7 @@ function CartLine({ it }) {
         <div className="cart-line-name">{name}</div>
         <div className="cart-line-meta">
           Código #{it.id} · <span data-testid="line-unit">{formatCents(toCents(it.price))}</span> c/u
+          {it.regular ? <> <s className="price-was" data-testid="line-regular">{formatCents(toCents(it.regular))}</s></> : null}
         </div>
         {it.prevPrice != null && (
           <div className="cart-line-note cart-line-note--price" data-testid="line-price-change">

@@ -4,8 +4,10 @@
 // para venta, publicado en el sitio web, con seguimiento de inventario y con stock LIBRE
 // (free_qty: físico − reservado) de al menos 1 unidad en la ubicación de existencias del
 // almacén autorizado. No se usa el stock proyectado ni las recepciones futuras.
-// La respuesta pública no incluye cantidades, costos ni datos internos.
+// La respuesta pública no incluye costos ni datos internos. Cantidades: solo las unidades
+// vendibles de los productos con promoción vigente o programada (aviso «Quedan N unidades»).
 import { readKw, odooConfig } from "./odoo.js";
+import { promoWindows, readPricing } from "./pricing.js";
 
 export const CATALOG_TTL_S = 60;     // vigencia en el CDN
 export const CATALOG_SWR_S = 600;    // hasta 10 min sirviendo la última copia válida mientras se renueva en segundo plano
@@ -84,7 +86,7 @@ const cleanName = (s) => String(s || "").replace(/\s+/g, " ").trim();
  * Construye la respuesta pública a partir de los registros leídos de Odoo.
  * Solo incluye productos disponibles; `stats` resume los excluidos (sin identificar costos ni cantidades).
  */
-export function buildCatalogPayload({ templates, variants, categories, odooOrigin, descIds = [], noImageIds = [], websiteIds = [], now = new Date() }) {
+export function buildCatalogPayload({ templates, variants, categories, odooOrigin, descIds = [], noImageIds = [], websiteIds = [], pricing = null, now = new Date() }) {
   const byTmpl = new Map();
   for (const v of variants || []) {
     const tid = Array.isArray(v.product_tmpl_id) ? v.product_tmpl_id[0] : v.product_tmpl_id;
@@ -114,6 +116,14 @@ export function buildCatalogPayload({ templates, variants, categories, odooOrigi
     if (desc.has(t.id)) item.d = 1;
     if (noImg.has(t.id)) item.ni = 1;
     if (c.variants.length > 1) item.vars = c.variants.map((v) => ({ id: v.id, label: v.label, a: v.units > 0 ? 1 : 0 }));
+    if (pricing) {
+      const pw = promoWindows(t, byTmpl.get(t.id), pricing.rules, now);
+      if (pw.unsupported) stats.unsupported = (stats.unsupported || 0) + 1;
+      if (pw.windows.length) {
+        item.pr = pw.windows;
+        item.st = Math.min(c.sellable, MAX_ORDER_QTY);
+      }
+    }
     items.push(item);
   }
   const counts = new Map();
@@ -133,6 +143,7 @@ export function buildCatalogPayload({ templates, variants, categories, odooOrigi
     categories: cats,
     uncategorized: counts.get(null) || 0,
     items,
+    promo: pricing ? { label: pricing.ribbon || null, sim: pricing.simulated ? 1 : undefined, tz: "America/Lima" } : undefined,
     stats,
   };
 }
@@ -161,7 +172,7 @@ export async function readCatalogSource({ templateIds = null } = {}) {
     ? [["id", "in", templateIds]]
     : [["website_published", "=", true], ["sale_ok", "=", true]];
   const templates = await readKw("product.template", "search_read", [domain], {
-    fields: ["name", "list_price", "active", "sale_ok", "website_published", "website_id", "type", "is_storable", "public_categ_ids", "create_date", "write_date", "website_sequence", "default_code", "product_template_image_ids"],
+    fields: ["name", "list_price", "active", "sale_ok", "website_published", "website_id", "type", "is_storable", "public_categ_ids", "categ_id", "create_date", "write_date", "website_sequence", "default_code", "product_template_image_ids"],
     order: "website_sequence asc, id desc",
     context: templateIds ? { active_test: false } : {},
   });
@@ -170,16 +181,17 @@ export async function readCatalogSource({ templateIds = null } = {}) {
     fields: ["product_tmpl_id", "active", "free_qty", "qty_available", "display_name"],
     context: { location: wh.lot_stock_id[0], active_test: false },
   }) : [];
-  return { cfg, wh, websiteIds, templates, variants };
+  const pricing = await readPricing(readKw, websiteIds);
+  return { cfg, wh, websiteIds, templates, variants, pricing };
 }
 
 export async function loadCatalog() {
-  const { cfg, websiteIds, templates, variants } = await readCatalogSource();
+  const { cfg, websiteIds, templates, variants, pricing } = await readCatalogSource();
   const categories = await readKw("product.public.category", "search_read", [[]], { fields: ["name", "sequence"], order: "sequence asc, name asc" });
   const ids = templates.map((t) => t.id);
   const descIds = ids.length ? await readKw("product.template", "search", [[["id", "in", ids], ["description_ecommerce", "!=", false]]]) : [];
   const noImageIds = ids.length ? await readKw("product.template", "search", [[["id", "in", ids], ["image_1920", "=", false]]]) : [];
-  return buildCatalogPayload({ templates, variants, categories, odooOrigin: new URL(cfg.url).origin, descIds, noImageIds, websiteIds });
+  return buildCatalogPayload({ templates, variants, categories, odooOrigin: new URL(cfg.url).origin, descIds, noImageIds, websiteIds, pricing });
 }
 
 /**
@@ -189,12 +201,12 @@ export async function loadCatalog() {
  */
 export async function readCatalogChecked() {
   const expectedTemplates = await readKw("product.template", "search_count", [[["website_published", "=", true], ["sale_ok", "=", true]]]);
-  const { cfg, websiteIds, templates, variants } = await readCatalogSource();
+  const { cfg, websiteIds, templates, variants, pricing } = await readCatalogSource();
   const categories = await readKw("product.public.category", "search_read", [[]], { fields: ["name", "sequence"], order: "sequence asc, name asc" });
   const ids = templates.map((t) => t.id);
   const descIds = ids.length ? await readKw("product.template", "search", [[["id", "in", ids], ["description_ecommerce", "!=", false]]]) : [];
   const noImageIds = ids.length ? await readKw("product.template", "search", [[["id", "in", ids], ["image_1920", "=", false]]]) : [];
   const withVariants = new Set((variants || []).map((v) => (Array.isArray(v.product_tmpl_id) ? v.product_tmpl_id[0] : v.product_tmpl_id)));
-  const payload = buildCatalogPayload({ templates, variants, categories, odooOrigin: new URL(cfg.url).origin, descIds, noImageIds, websiteIds });
+  const payload = buildCatalogPayload({ templates, variants, categories, odooOrigin: new URL(cfg.url).origin, descIds, noImageIds, websiteIds, pricing });
   return { payload, expectedTemplates, templatesRead: templates.length, templatesWithoutVariants: ids.filter((id) => !withVariants.has(id)).length, categoriesRead: Array.isArray(categories) };
 }

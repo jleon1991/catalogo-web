@@ -3,6 +3,8 @@
 // - Todas las palabras deben coincidir; admite palabras incompletas ("parl" → "parlante").
 // - Busca en nombre, categoría, código interno y código de producto (#123 o 123).
 
+import { effectivePriceOf as ep } from "./pricing.js";
+
 export function normalize(s) {
   return String(s ?? "")
     .normalize("NFD")
@@ -70,8 +72,8 @@ export function sortProducts(list, sort) {
   switch (sort) {
     case "featured": return a.sort((x, y) => x.seq - y.seq || y.id - x.id);
     case "newest": return a.sort((x, y) => (y.created || "").localeCompare(x.created || "") || y.id - x.id);
-    case "price_asc": return a.sort((x, y) => x.price - y.price || x.id - y.id);
-    case "price_desc": return a.sort((x, y) => y.price - x.price || x.id - y.id);
+    case "price_asc": return a.sort((x, y) => ep(x) - ep(y) || x.id - y.id);
+    case "price_desc": return a.sort((x, y) => ep(y) - ep(x) || x.id - y.id);
     case "name_asc": return a.sort((x, y) => x.name.localeCompare(y.name, "es"));
     default: return a; // relevancia: orden de searchIndex
   }
@@ -81,8 +83,8 @@ export function sortProducts(list, sort) {
 export function filterProducts(index, { q = "", cat = 0, min = null, max = null, sort = "" } = {}) {
   let list = searchIndex(index, q);
   if (cat) list = list.filter((p) => p.cat === cat);
-  if (min != null) list = list.filter((p) => p.price >= min);
-  if (max != null) list = list.filter((p) => p.price <= max);
+  if (min != null) list = list.filter((p) => ep(p) >= min);
+  if (max != null) list = list.filter((p) => ep(p) <= max);
   const effective = sort || (tokenize(q).length ? "relevance" : "featured");
   return sortProducts(list, effective);
 }
