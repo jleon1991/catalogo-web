@@ -11,6 +11,7 @@ import { requestImageHints } from "./lib/imageHints";
 import { useRoute } from "./lib/router";
 import { ReferenceContext } from "./lib/referenceMode";
 import { BRAND, waLink } from "./lib/brand";
+import AnalyticsBridge from "./components/AnalyticsBridge";
 
 const ProductDetail = lazy(() => import("./components/ProductDetail"));
 const PrintView = lazy(() => import("./components/PrintView"));
@@ -34,6 +35,7 @@ function Store() {
 
   return (
     <ReferenceContext.Provider value={reference}>
+      <AnalyticsBridge catalog={catalog} />
       <a className="skip" href="#contenido">Saltar al contenido</a>
       <Header />
       <main id="contenido" className="wrap" tabIndex={-1}>

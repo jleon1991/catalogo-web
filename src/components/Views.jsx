@@ -11,6 +11,7 @@ import { AGED_NOTICE_MS, catalogAge, retryCatalog } from "../lib/catalogStore";
 import { formatSyncTime } from "../lib/storeData";
 import { useReferenceMode } from "../lib/referenceMode";
 import { usePromoClock } from "../lib/promoClock";
+import { track } from "../lib/analytics";
 
 // Vuelve a pintar cada cierto tiempo (para textos relativos como «hace 3 min»).
 function useTicker(ms) {
@@ -236,6 +237,14 @@ export function ListingView({ catalog }) {
   }, [base, index, route.q, route.cat, route.min, route.max, route.sort, route.section, data, at]);
 
   useEffect(() => { setLimit(PAGE); }, [route.q, route.cat, route.min, route.max, route.sort, route.section]);
+
+  // Analítica: búsqueda realizada (cuando se deja de escribir 1,2 s) y si tuvo resultados.
+  const nResults = results.length;
+  useEffect(() => {
+    if (!route.q || route.q.trim().length < 2) return undefined;
+    const t = setTimeout(() => track("busqueda", { q: route.q, r: nResults }), 1200);
+    return () => clearTimeout(t);
+  }, [route.q, nResults]);
 
   // Carga progresiva al hacer scroll (con botón accesible como alternativa).
   useEffect(() => {
