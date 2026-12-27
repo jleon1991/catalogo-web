@@ -1,10 +1,11 @@
 // Navegación de categorías, barra inferior móvil, hoja de categorías y pie de página.
 import React from "react";
 import ProductImage from "./ProductImage";
-import { IconCart, IconClose, IconGrid, IconHome, IconPdf, IconStore, IconWhatsApp } from "./Icons";
+import { IconCart, IconClose, IconGrid, IconHome, IconPdf, IconStore, IconTag, IconWhatsApp } from "./Icons";
 import { useCart } from "../cart/cartContext";
 import { href, navigate, useRoute } from "../lib/router";
-import { imgBase, formatSyncTime } from "../lib/storeData";
+import { imgBase, formatSyncTime, offerItems } from "../lib/storeData";
+import { usePromoClock } from "../lib/promoClock";
 import { BRAND, waLink } from "../lib/brand";
 import { useDialog } from "../lib/useDialog";
 import { useReferenceMode } from "../lib/referenceMode";
@@ -21,13 +22,26 @@ function coverOf(catalog, c) {
   return p && !p.ni ? p : null;
 }
 
+/** Número de productos con promoción vigente (0 = no hay ofertas y no se muestra el acceso). */
+function useOfferCount(data) {
+  const at = usePromoClock(data);
+  return React.useMemo(() => offerItems(data.items, at).length, [data, at]);
+}
+
 export function CategoryNav({ catalog }) {
   const route = useRoute();
   const { data } = catalog;
   const cats = data.categories.filter((c) => c.count > 0);
+  const offers = useOfferCount(data);
+  const onOffers = route.section === "ofertas";
   return (
     <nav aria-label="Categorías" className="no-print">
       <div className="cats" data-testid="category-nav">
+        {offers > 0 && (
+          <a className={`cat cat--ofertas${onOffers ? " is-active" : ""}`} href={href({ section: "ofertas" })} onClick={go({ section: "ofertas" })} aria-current={onOffers ? "page" : undefined} data-testid="nav-ofertas">
+            <span className="cat-thumb"><IconTag size={18} /></span> Ofertas <span className="cat-count">{offers}</span>
+          </a>
+        )}
         <a className={`cat cat--all${route.all && !route.cat ? " is-active" : ""}`} href={href({ all: true })} onClick={go({ all: true })} aria-current={route.all && !route.cat ? "page" : undefined}>
           <span className="cat-thumb"><IconGrid size={18} /></span> Todo <span className="cat-count">{data.total}</span>
         </a>
@@ -51,6 +65,7 @@ export function CategorySheet({ catalog, onClose }) {
   const ref = useDialog(true, onClose);
   const { data } = catalog;
   const cats = data.categories.filter((c) => c.count > 0);
+  const offers = useOfferCount(data);
   return (
     <div className="sheet-wrap no-print" onClick={onClose}>
       <div ref={ref} data-ltc-dialog className="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" onClick={(e) => e.stopPropagation()} data-testid="category-sheet">
@@ -60,6 +75,12 @@ export function CategorySheet({ catalog, onClose }) {
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar categorías" data-autofocus><IconClose /></button>
         </div>
         <div className="sheet-list">
+          {offers > 0 && (
+            <a className="sheet-cat sheet-cat--ofertas" href={href({ section: "ofertas" })} onClick={(e) => { onClose(); go({ section: "ofertas" })(e); }} data-testid="sheet-ofertas">
+              <span className="pimg pimg--thumb is-loaded" style={{ display: "grid", placeItems: "center", background: "#FEF2F2", color: "#B91C1C" }}><IconTag size={32} /></span>
+              Ofertas y remates <span>{offers} {offers === 1 ? "producto" : "productos"}</span>
+            </a>
+          )}
           <a className="sheet-cat" href={href({ all: true })} onClick={(e) => { onClose(); go({ all: true })(e); }}>
             <span className="pimg pimg--thumb is-loaded" style={{ display: "grid", placeItems: "center", background: "var(--navy-50)", color: "var(--navy-800)" }}><IconGrid size={32} /></span>
             Todo el catálogo <span>{data.total} productos</span>
