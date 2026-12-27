@@ -67,24 +67,24 @@ export const SORTS = {
   name_asc: { label: "Nombre A–Z" },
 };
 
-export function sortProducts(list, sort) {
+export function sortProducts(list, sort, at) {
   const a = [...list];
   switch (sort) {
     case "featured": return a.sort((x, y) => x.seq - y.seq || y.id - x.id);
     case "newest": return a.sort((x, y) => (y.created || "").localeCompare(x.created || "") || y.id - x.id);
-    case "price_asc": return a.sort((x, y) => ep(x) - ep(y) || x.id - y.id);
-    case "price_desc": return a.sort((x, y) => ep(y) - ep(x) || x.id - y.id);
+    case "price_asc": return a.sort((x, y) => ep(x, at) - ep(y, at) || x.id - y.id);
+    case "price_desc": return a.sort((x, y) => ep(y, at) - ep(x, at) || x.id - y.id);
     case "name_asc": return a.sort((x, y) => x.name.localeCompare(y.name, "es"));
     default: return a; // relevancia: orden de searchIndex
   }
 }
 
 /** Filtros combinables: búsqueda, categoría y rango de precio (en soles, inclusivo). */
-export function filterProducts(index, { q = "", cat = 0, min = null, max = null, sort = "" } = {}) {
+export function filterProducts(index, { q = "", cat = 0, min = null, max = null, sort = "", at } = {}) {
   let list = searchIndex(index, q);
   if (cat) list = list.filter((p) => p.cat === cat);
-  if (min != null) list = list.filter((p) => ep(p) >= min);
-  if (max != null) list = list.filter((p) => ep(p) <= max);
+  if (min != null) list = list.filter((p) => ep(p, at) >= min);
+  if (max != null) list = list.filter((p) => ep(p, at) <= max);
   const effective = sort || (tokenize(q).length ? "relevance" : "featured");
-  return sortProducts(list, effective);
+  return sortProducts(list, effective, at);
 }

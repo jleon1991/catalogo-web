@@ -1,6 +1,6 @@
 // Estado de navegación en la URL (compartible y compatible con el botón "atrás").
 //   ?vista=todo           listado completo
-//   ?seccion=novedades    listado de una sección (novedades | destacados | regalo | hasta50)
+//   ?seccion=novedades    listado de una sección (ofertas | novedades | destacados | regalo | hasta50)
 //   ?categoria=3          categoría eCommerce de Odoo
 //   ?q=texto              búsqueda
 //   ?min=10&max=50        rango de precio en soles
@@ -15,7 +15,7 @@ if (typeof window !== "undefined") window.addEventListener("popstate", emit);
 
 const num = (v) => { if (v == null || v === "") return null; const n = Number(String(v).replace(",", ".")); return Number.isFinite(n) && n >= 0 ? n : null; };
 const int = (v) => { const n = Number.parseInt(v, 10); return Number.isInteger(n) && n > 0 ? n : 0; };
-export const SECTIONS = ["novedades", "destacados", "regalo", "hasta50"];
+export const SECTIONS = ["ofertas", "novedades", "destacados", "regalo", "hasta50"];
 
 export function parseRoute(search) {
   const u = new URLSearchParams(search);

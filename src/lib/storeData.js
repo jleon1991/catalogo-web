@@ -24,8 +24,8 @@ export function isNew(p, generatedAt) {
 }
 
 /** Ideas para regalo: selección estable repartida entre categorías (desde S/ 30), sin aleatoriedad. */
-export function giftSelection(items, categories) {
-  const byNewest = sortProducts(items.filter((p) => effectivePriceOf(p) >= GIFT_MIN_PRICE), "newest");
+export function giftSelection(items, categories, at) {
+  const byNewest = sortProducts(items.filter((p) => effectivePriceOf(p, at) >= GIFT_MIN_PRICE), "newest");
   const pools = categories.filter((c) => c.count > 0).map((c) => byNewest.filter((p) => p.cat === c.id));
   const out = [];
   for (let i = 0; out.length < byNewest.length && i < byNewest.length; i++) {
@@ -36,20 +36,39 @@ export function giftSelection(items, categories) {
   return out;
 }
 
+/**
+ * Ofertas y remates: productos disponibles con una promoción de Odoo VIGENTE en `at` (precio de
+ * la tarifa por debajo del habitual). Sin promociones vigentes devuelve [] y la sección no se
+ * muestra. Orden: mayor descuento real, luego menos unidades disponibles y luego el orden de la tienda.
+ */
+export function offerItems(items, at) {
+  const out = [];
+  for (const p of items || []) {
+    if (Number.isInteger(p.st) && p.st <= 0) continue; // agotado (el catálogo ya los excluye)
+    const pi = priceInfo(p, at);
+    if (pi.promo) out.push({ p, pct: pi.discountPct, st: Number.isInteger(p.st) ? p.st : Infinity });
+  }
+  out.sort((a, b) => b.pct - a.pct || a.st - b.st || (a.p.seq ?? 0) - (b.p.seq ?? 0) || b.p.id - a.p.id);
+  return out.map((x) => x.p);
+}
+
 export const SECTION_INFO = {
+  ofertas: { title: "Ofertas y remates", subtitle: "Precios rebajados por tiempo limitado, hasta agotar stock.", sort: "" },
   novedades: { title: "Novedades", subtitle: "Lo último que llegó a la tienda.", sort: "newest" },
   destacados: { title: "Destacados", subtitle: "Selección de la tienda, en el orden de la tienda Odoo.", sort: "featured" },
   regalo: { title: "Ideas para regalar", subtitle: "Opciones de distintas categorías, desde S/ 30.", sort: "" },
   hasta50: { title: "Hasta S/ 50", subtitle: "Productos a precios accesibles.", sort: "price_asc" },
 };
 
-export function sectionItems(section, data) {
+/** Productos de una sección en el instante `at` (por defecto, ahora; en simulación, la hora simulada). */
+export function sectionItems(section, data, at) {
   const items = data.items;
   switch (section) {
+    case "ofertas": return offerItems(items, at);
     case "novedades": return sortProducts(items, "newest");
     case "destacados": return sortProducts(items, "featured");
-    case "regalo": return giftSelection(items, data.categories);
-    case "hasta50": return sortProducts(items.filter((p) => effectivePriceOf(p) <= BUDGET_MAX), "featured");
+    case "regalo": return giftSelection(items, data.categories, at);
+    case "hasta50": return sortProducts(items.filter((p) => effectivePriceOf(p, at) <= BUDGET_MAX), "featured");
     default: return items;
   }
 }

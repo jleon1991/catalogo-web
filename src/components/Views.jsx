@@ -10,6 +10,7 @@ import { BRAND, waLink } from "../lib/brand";
 import { AGED_NOTICE_MS, catalogAge, retryCatalog } from "../lib/catalogStore";
 import { formatSyncTime } from "../lib/storeData";
 import { useReferenceMode } from "../lib/referenceMode";
+import { usePromoClock } from "../lib/promoClock";
 
 // Vuelve a pintar cada cierto tiempo (para textos relativos como «hace 3 min»).
 function useTicker(ms) {
@@ -132,11 +133,11 @@ function Banner({ catalog }) {
   );
 }
 
-function Section({ id, title, subtitle, items, catalog, seeAll, rail = true, priorityCount = 0 }) {
+function Section({ id, title, subtitle, items, catalog, seeAll, rail = true, priorityCount = 0, clock = 0, className = "" }) {
   if (!items.length) return null;
   const { data, categoriesById } = catalog;
   return (
-    <section className="sec" aria-labelledby={`sec-${id}`} data-testid={`section-${id}`}>
+    <section className={`sec${className ? ` ${className}` : ""}`} aria-labelledby={`sec-${id}`} data-testid={`section-${id}`}>
       <div className="sec-head">
         <div>
           <h2 id={`sec-${id}`}>{title}</h2>
@@ -148,7 +149,7 @@ function Section({ id, title, subtitle, items, catalog, seeAll, rail = true, pri
       </div>
       <div className={`grid grid--5${rail ? " rail" : ""}`}>
         {items.map((p, i) => (
-          <ProductCard key={p.id} p={p} data={data} category={categoriesById.get(p.cat)} isNew={isNew(p, data.generatedAt)} priority={i < priorityCount} sizes={rail ? RAIL_SIZES : CARD_SIZES} />
+          <ProductCard key={p.id} p={p} data={data} category={categoriesById.get(p.cat)} isNew={isNew(p, data.generatedAt)} priority={i < priorityCount} sizes={rail ? RAIL_SIZES : CARD_SIZES} clock={clock} />
         ))}
       </div>
     </section>
@@ -157,25 +158,31 @@ function Section({ id, title, subtitle, items, catalog, seeAll, rail = true, pri
 
 export function HomeView({ catalog }) {
   const { data } = catalog;
+  // Cambia exactamente al empezar o terminar una promoción: la sección de ofertas aparece y
+  // desaparece sola, y las tarjetas recalculan precio y cinta.
+  const at = usePromoClock(data);
+  const clock = at.getTime();
+  const offers = useMemo(() => sectionItems("ofertas", data, at), [data, at]);
   const featured = useMemo(() => sectionItems("destacados", data).slice(0, HOME_LIMIT), [data]);
   const newest = useMemo(() => {
     const f = new Set(featured.map((p) => p.id));
     return sectionItems("novedades", data).filter((p) => !f.has(p.id)).slice(0, HOME_LIMIT);
   }, [data, featured]);
-  const gifts = useMemo(() => sectionItems("regalo", data).slice(0, HOME_LIMIT), [data]);
-  const budget = useMemo(() => sectionItems("hasta50", data).slice(0, HOME_LIMIT), [data]);
+  const gifts = useMemo(() => sectionItems("regalo", data, at).slice(0, HOME_LIMIT), [data, at]);
+  const budget = useMemo(() => sectionItems("hasta50", data, at).slice(0, HOME_LIMIT), [data, at]);
   const cats = data.categories.filter((c) => c.count > 0);
 
   return (
     <>
       <Banner catalog={catalog} />
-      <Section id="destacados" title="Destacados" subtitle="Selección de la tienda" items={featured} catalog={catalog} seeAll={{ section: "destacados" }} rail={false} priorityCount={5} />
-      <Section id="novedades" title="Novedades" subtitle="Lo último que llegó" items={newest} catalog={catalog} seeAll={{ section: "novedades" }} />
-      <Section id="regalo" title="Ideas para regalar" subtitle="Opciones de distintas categorías, desde S/ 30" items={gifts} catalog={catalog} seeAll={{ section: "regalo" }} />
-      <Section id="hasta50" title={`Hasta S/ ${BUDGET_MAX}`} subtitle="Productos a precios accesibles" items={budget} catalog={catalog} seeAll={{ section: "hasta50" }} />
+      <Section id="ofertas" title={SECTION_INFO.ofertas.title} subtitle={`${offers.length} ${offers.length === 1 ? "producto" : "productos"} con precio rebajado por tiempo limitado, hasta agotar stock`} items={offers.slice(0, HOME_LIMIT)} catalog={catalog} seeAll={offers.length > HOME_LIMIT ? { section: "ofertas" } : null} clock={clock} className="sec--ofertas" priorityCount={5} />
+      <Section id="destacados" title="Destacados" subtitle="Selección de la tienda" items={featured} catalog={catalog} seeAll={{ section: "destacados" }} rail={false} priorityCount={offers.length ? 0 : 5} clock={clock} />
+      <Section id="novedades" title="Novedades" subtitle="Lo último que llegó" items={newest} catalog={catalog} seeAll={{ section: "novedades" }} clock={clock} />
+      <Section id="regalo" title="Ideas para regalar" subtitle="Opciones de distintas categorías, desde S/ 30" items={gifts} catalog={catalog} seeAll={{ section: "regalo" }} clock={clock} />
+      <Section id="hasta50" title={`Hasta S/ ${BUDGET_MAX}`} subtitle="Productos a precios accesibles" items={budget} catalog={catalog} seeAll={{ section: "hasta50" }} clock={clock} />
       {cats.map((c) => {
         const items = data.items.filter((p) => p.cat === c.id).slice(0, HOME_LIMIT);
-        return <Section key={c.id} id={`cat-${c.id}`} title={c.name} subtitle={`${c.count} productos`} items={items} catalog={catalog} seeAll={{ cat: c.id }} />;
+        return <Section key={c.id} id={`cat-${c.id}`} title={c.name} subtitle={`${c.count} productos`} items={items} catalog={catalog} seeAll={{ cat: c.id }} clock={clock} />;
       })}
     </>
   );
@@ -209,22 +216,24 @@ export function ListingView({ catalog }) {
   const [limit, setLimit] = useState(PAGE);
   const [showFilters, setShowFilters] = useState(route.min != null || route.max != null);
   const sentinel = useRef(null);
+  const at = usePromoClock(data);
+  const clock = at.getTime();
 
   const base = useMemo(() => {
     if (!route.section) return null;
-    const ids = new Set(sectionItems(route.section, data).map((p) => p.id));
+    const ids = new Set(sectionItems(route.section, data, at).map((p) => p.id));
     return index.filter((e) => ids.has(e.p.id));
-  }, [route.section, data, index]);
+  }, [route.section, data, index, at]);
 
   const results = useMemo(() => {
     const sectionSort = route.section ? SECTION_INFO[route.section].sort : "";
-    const list = filterProducts(base || index, { q: route.q, cat: route.cat, min: route.min, max: route.max, sort: route.sort || (route.q ? "" : sectionSort) });
-    if (route.section === "regalo" && !route.sort && !route.q) {
-      const order = new Map(sectionItems("regalo", data).map((p, i) => [p.id, i]));
+    const list = filterProducts(base || index, { q: route.q, cat: route.cat, min: route.min, max: route.max, sort: route.sort || (route.q ? "" : sectionSort), at });
+    if ((route.section === "regalo" || route.section === "ofertas") && !route.sort && !route.q) {
+      const order = new Map(sectionItems(route.section, data, at).map((p, i) => [p.id, i]));
       return [...list].sort((a, b) => order.get(a.id) - order.get(b.id));
     }
     return list;
-  }, [base, index, route.q, route.cat, route.min, route.max, route.sort, route.section, data]);
+  }, [base, index, route.q, route.cat, route.min, route.max, route.sort, route.section, data, at]);
 
   useEffect(() => { setLimit(PAGE); }, [route.q, route.cat, route.min, route.max, route.sort, route.section]);
 
@@ -293,7 +302,17 @@ export function ListingView({ catalog }) {
       </div>
       {showFilters && <div className="filters no-print"><PriceFilter route={route} /></div>}
 
-      {results.length === 0 ? (
+      {results.length === 0 && route.section === "ofertas" && !route.q && !route.cat && route.min == null && route.max == null ? (
+        <div className="state" data-testid="no-offers">
+          <div className="state-icon"><IconBox /></div>
+          <h2>En este momento no hay ofertas vigentes</h2>
+          <p>Las ofertas y remates aparecen aquí mientras están vigentes. Mientras tanto, mira todo el catálogo o pregúntanos por WhatsApp.</p>
+          <div className="state-actions">
+            <button type="button" className="btn btn-primary" onClick={() => navigate({ all: true }, { reset: true })}>Ver todo el catálogo</button>
+            <a className="btn btn-wa-ghost" href={waLink(`Hola, ${BRAND.name}. ¿Tienen alguna oferta?`)} target="_blank" rel="noreferrer"><IconWhatsApp size={18} /> Preguntar por WhatsApp</a>
+          </div>
+        </div>
+      ) : results.length === 0 ? (
         <div className="state" data-testid="no-results">
           <div className="state-icon">{route.q ? <IconSearch size={24} /> : <IconBox />}</div>
           <h2>{route.q ? `No encontramos productos para «${route.q}»` : "No hay productos con estos filtros"}</h2>
@@ -307,7 +326,7 @@ export function ListingView({ catalog }) {
         <>
           <div className="grid grid--5" data-testid="product-grid">
             {results.slice(0, limit).map((p, i) => (
-              <ProductCard key={p.id} p={p} data={data} category={categoriesById.get(p.cat)} isNew={isNew(p, data.generatedAt)} priority={i < 4} sizes={CARD_SIZES} />
+              <ProductCard key={p.id} p={p} data={data} category={categoriesById.get(p.cat)} isNew={isNew(p, data.generatedAt)} priority={i < 4} sizes={CARD_SIZES} clock={clock} />
             ))}
           </div>
           {limit < results.length && (
