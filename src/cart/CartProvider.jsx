@@ -12,6 +12,7 @@ import {
   serializeCart,
 } from "./cartCore";
 import { fetchStock } from "../lib/api";
+import { getContext, isPromo, recentList, track, updateCartState } from "../lib/analytics";
 
 const REVALIDATE_TTL_MS = 60_000;
 export default function CartProvider({ children }) {
@@ -54,6 +55,27 @@ export default function CartProvider({ children }) {
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, []);
+
+  /* ---------- analítica: agregados y retiros (diferencia de cantidades por producto) ---------- */
+  const prevQty = useRef(null);
+  useEffect(() => {
+    const now = new Map();
+    for (const it of items) {
+      const k = lineKey(it);
+      now.set(k, { id: it.id, qty: it.qty, cents: Math.round(it.price * 100), promo: it.regular > it.price || isPromo(it.id) ? 1 : 0 });
+    }
+    const before = prevQty.current;
+    prevQty.current = now;
+    const { units, totalCents } = cartTotals(items);
+    updateCartState({ units, totalCents, sentSinceChange: false });
+    if (!before) return; // carrito recuperado al abrir la página: no son agregados nuevos
+    for (const [k, x] of now) {
+      const d = x.qty - (before.get(k)?.qty || 0);
+      if (d > 0) track("agregar", { p: x.id, q: d, u: x.cents, pr: x.promo, o: getContext() === "detalle" ? "detalle" : recentList() || getContext() });
+      else if (d < 0) track("quitar", { p: x.id, q: -d, u: x.cents, pr: x.promo });
+    }
+    for (const [k, x] of before) if (!now.has(k)) track("quitar", { p: x.id, q: x.qty, u: x.cents, pr: x.promo });
+  }, [items]);
 
   /* ---------- notificaciones ---------- */
   const showToast = useCallback((message, kind = "success") => {
@@ -151,7 +173,12 @@ export default function CartProvider({ children }) {
     if (added && validationRef.current.status === "ok") setValidation({ status: "idle", checkedAt: 0 });
   }, [idsSig]);
 
-  const openCart = useCallback(() => { rememberOpener(); setIsOpen(true); }, []);
+  const openCart = useCallback(() => {
+    rememberOpener();
+    setIsOpen(true);
+    const { units, totalCents } = cartTotals(itemsRef.current);
+    track("abrir_carrito", { un: units, m: totalCents });
+  }, []);
   const closeCart = useCallback(() => setIsOpen(false), []);
 
   const totals = useMemo(() => cartTotals(items), [items]);

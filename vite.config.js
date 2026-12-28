@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import process from 'node:process'
+import { resolve } from 'node:path'
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
@@ -12,6 +13,8 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
+    // Dos páginas: la tienda (index.html) y el panel privado de analítica (admin.html, bundle propio).
+    build: { rollupOptions: { input: { main: resolve(process.cwd(), 'index.html'), admin: resolve(process.cwd(), 'admin.html') } } },
     server: apiTarget
       ? { proxy: { '/api': { target: apiTarget, changeOrigin: true, secure: true } } }
       : undefined,

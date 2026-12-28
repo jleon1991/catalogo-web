@@ -17,6 +17,7 @@ import {
 import { BRAND } from "../lib/brand";
 import { useDialog } from "../lib/useDialog";
 import { useReferenceMode } from "../lib/referenceMode";
+import { flush as flushAnalytics, markCartSent, track } from "../lib/analytics";
 import { IconAlert, IconCart, IconCheck, IconClose, IconCopy, IconMinus, IconPlus, IconRefresh, IconTrash, IconWhatsApp } from "../components/Icons";
 
 async function copyText(text) {
@@ -213,7 +214,13 @@ export function CartDrawer() {
   };
 
   const onSend = (e) => {
-    if (canSend) return;
+    if (canSend) {
+      // Analítica: intención de compra (no es una venta). Líneas: [id, cantidad, céntimos, promo].
+      track("whatsapp", { i: items.map((it) => [it.id, it.qty, Math.round(it.price * 100), it.regular > it.price ? 1 : 0]) });
+      markCartSent();
+      flushAnalytics();
+      return;
+    }
     e.preventDefault();
     // Verificación vencida: se repite y el cliente vuelve a pulsar con datos frescos.
     if (stale && !checking) revalidate({ force: true });

@@ -1,12 +1,14 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "crons": [
-    { "path": "/api/sync-catalog", "schedule": "*/5 * * * *" }
+    { "path": "/api/sync-catalog", "schedule": "*/5 * * * *" },
+    { "path": "/api/analytics-retention", "schedule": "15 8 * * *" }
   ],
   "functions": {
     "api/image-hints.js": { "maxDuration": 60 },
     "api/catalog.js": { "maxDuration": 60 },
-    "api/sync-catalog.js": { "maxDuration": 60 }
+    "api/sync-catalog.js": { "maxDuration": 60 },
+    "api/analytics-retention.js": { "maxDuration": 60 }
   },
   "headers": [
     {
@@ -17,6 +19,14 @@
         { "key": "X-Frame-Options", "value": "DENY" },
         { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
         { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://la-tiendita-de-cris.odoo.com; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'" }
+      ]
+    },
+    {
+      "source": "/admin.html",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+        { "key": "Cache-Control", "value": "no-store" },
+        { "key": "Referrer-Policy", "value": "no-referrer" }
       ]
     },
     {

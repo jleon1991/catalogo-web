@@ -1,0 +1,87 @@
+/* Panel privado de analítica (independiente del CSS de la tienda). */
+:root {
+  --ink: #18202F; --muted: #5B6474; --bg: #F7F6F3; --surface: #FFFFFF; --line: #E6E3DD;
+  --intent: #1D4ED8; --intent-bg: #EFF4FF; --intent-line: #C7D7FE;
+  --sale: #166534; --sale-bg: #EEF8F0; --sale-line: #BBE3C4;
+  --err: #9B1C1C; --err-bg: #FDF1F0;
+  --est: #6B4E16; --est-bg: #FBF6EC; --est-line: #E9D9B4;
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  color: var(--ink); background: var(--bg);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+h1 { font-size: 1.4rem; margin: 0 0 4px; }
+h3 { font-size: 1rem; margin: 0 0 12px; }
+h4 { font-size: .85rem; margin: 14px 0 6px; color: var(--muted); }
+button, input { font: inherit; }
+.a-wrap { max-width: 1200px; margin: 0 auto; padding: 20px 16px 48px; }
+.a-head { display: flex; gap: 16px; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; margin-bottom: 14px; }
+.a-muted { color: var(--muted); margin: 0; }
+.a-small { font-size: .85rem; }
+.a-filters { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.a-filters button { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 6px 12px; cursor: pointer; min-height: 36px; }
+.a-filters button.is-on { background: var(--ink); color: #fff; border-color: var(--ink); }
+.a-filters .a-link { border: 0; background: none; text-decoration: underline; }
+.a-date { font-size: .8rem; color: var(--muted); display: inline-flex; gap: 4px; align-items: center; }
+.a-date input { border: 1px solid var(--line); border-radius: 8px; padding: 5px 6px; background: var(--surface); }
+.a-note { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--ink); border-radius: 10px; padding: 10px 14px; font-size: .9rem; margin-bottom: 16px; }
+.a-err { background: var(--err-bg); color: var(--err); border-radius: 8px; padding: 8px 12px; }
+.a-h2 { font-size: .95rem; text-transform: uppercase; letter-spacing: .04em; margin: 18px 0 8px; }
+.a-h2--intent { color: var(--intent); }
+.a-h2--sale { color: var(--sale); }
+.a-h2--est { color: var(--est); }
+.a-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.a-tiles--sm { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); margin-bottom: 8px; }
+.a-tile { border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; border: 1px solid; }
+.a-tile--intent { background: var(--intent-bg); border-color: var(--intent-line); }
+.a-tile--sale { background: var(--sale-bg); border-color: var(--sale-line); }
+.a-tile--est { background: var(--est-bg); border-color: var(--est-line); border-style: dashed; }
+.a-tile--est em { font-style: normal; color: var(--est); }
+.a-tile--na { background: var(--surface); border-style: dashed; }
+.a-tile--na .a-tile-v { font-size: 1.05rem; color: var(--muted); }
+.a-test { background: var(--est-bg); border: 1px solid var(--est-line); color: var(--est); border-radius: 10px; padding: 8px 14px; font-size: .9rem; margin-bottom: 12px; font-weight: 600; }
+.a-tile-l { font-size: .8rem; color: var(--muted); }
+.a-tile-v { font-size: 1.45rem; font-variant-numeric: tabular-nums; }
+.a-tile-s { font-size: .75rem; color: var(--muted); }
+.a-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 18px; }
+.a-card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; min-width: 0; }
+.a-span2 { grid-column: span 2; }
+.a-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.a-chart { overflow-x: auto; }
+.a-bars { display: flex; align-items: stretch; gap: 2px; height: 180px; min-width: 0; border-bottom: 1px solid var(--line); padding-bottom: 0; }
+.a-col { flex: 1 1 0; min-width: 0; max-width: 48px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; position: relative; padding-bottom: 18px; }
+.a-col-b { width: 70%; max-width: 28px; background: var(--intent); border-radius: 4px 4px 0 0; }
+.a-col-v { font-size: 11px; font-weight: 600; color: var(--ink); line-height: 1.4; }
+.a-col-t { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); font-size: 10px; color: var(--muted); white-space: nowrap; }
+.a-col-t.is-first { left: 0; transform: none; }
+.a-col-t.is-last { left: auto; right: 0; transform: none; }
+.a-bars { justify-content: space-around; }
+.a-table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.a-table th, .a-table td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.a-table th { font-weight: 600; color: var(--muted); font-size: .75rem; }
+.a-compact td, .a-compact th { padding: 4px; }
+.a-num { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.a-sale { color: var(--sale); }
+.a-name { display: block; }
+.a-chip { margin-left: 6px; font-size: .7rem; background: #FEF2F2; color: #991B1B; border-radius: 999px; padding: 1px 6px; }
+.a-inline { display: block; height: 4px; background: #F1EFEA; border-radius: 4px; margin-top: 4px; }
+.a-inline > span { display: block; height: 4px; background: var(--intent); border-radius: 4px; }
+.a-funnel { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.a-funnel li { display: grid; grid-template-columns: minmax(120px, 1.2fr) 2fr auto; gap: 8px; align-items: center; font-size: .85rem; }
+.a-f-bar { height: 14px; background: #F1EFEA; border-radius: 4px; }
+.a-f-bar > span { display: block; height: 14px; background: var(--intent); border-radius: 4px; }
+.a-f-v { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.a-f-v small { color: var(--muted); }
+.a-foot { margin-top: 20px; font-size: .78rem; color: var(--muted); }
+.a-foot p { margin: 2px 0; }
+.a-login { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
+.a-login form { width: min(380px, 100%); display: grid; gap: 10px; }
+.a-login input { border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+.a-login button { background: var(--ink); color: #fff; border: 0; border-radius: 8px; padding: 10px; cursor: pointer; }
+.a-login button:disabled { opacity: .6; }
+@media (max-width: 800px) {
+  .a-grid, .a-cols { grid-template-columns: 1fr; }
+  .a-span2 { grid-column: auto; }
+  .a-funnel li { grid-template-columns: 1fr auto; }
+  .a-f-bar { grid-column: 1 / -1; grid-row: 2; }
+}
